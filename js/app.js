@@ -318,10 +318,10 @@ function renderImport() {
     <h2 class="h">Import schedule</h2>
     <div class="card">
       <p class="muted">Paste a link from <b>SportsEngine Tourney Machine</b>. A team page link works best; a tournament or division link lets you pick your team.</p>
-      <div class="input-row">
-        <input id="tm-url" class="input" type="url" inputmode="url" autocomplete="off" placeholder="https://tourneymachine.com/Public/Results/Team.aspx?…" value="${h(st.url || '')}">
-        <button class="btn primary" data-action="load-url">Load</button>
-      </div>
+      <form id="tm-form" class="input-row" action="#" novalidate>
+        <input id="tm-url" name="url" class="input" type="text" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste Tourney Machine link" value="${h(st.url || '')}">
+        <button class="btn primary" type="submit">Load</button>
+      </form>
       <details class="help"><summary>How do I find the link?</summary>
         <ol><li>Open the tournament on Tourney Machine (Safari or the SportsEngine Tourney app).</li>
         <li>Tap the Share button and copy the link. A tournament, division or team link all work.</li>
@@ -341,6 +341,7 @@ function renderImport() {
       <button class="btn" data-action="parse-html">Parse</button>
     </details>
   `;
+  $('#tm-form').addEventListener('submit', e => { e.preventDefault(); loadUrl($('#tm-url').value); });
   const q = $('#link-q');
   if (q) q.addEventListener('input', e => {
     importState.q = e.target.value; const pos = e.target.selectionStart;
@@ -357,17 +358,17 @@ function yearMismatch(name) {
   return m && t.gradYear && m[1] !== t.gradYear ? m[1] : '';
 }
 
-async function loadUrl(url) {
-  url = tm.normalizeUrl(url);
-  if (!url) return;
-  if (!tm.isTourneyMachineUrl(url)) { importState = { url, error: 'That link is not on tourneymachine.com.' }; return renderImport(); }
+async function loadUrl(raw) {
+  const url = tm.normalizeUrl(raw);
+  if (!url) { importState = { url: '', error: 'Paste a Tourney Machine link into the box first, then tap Load.' }; return renderImport(); }
+  if (!tm.isTourneyMachineUrl(url)) { importState = { url: raw, error: `That doesn't look like a Tourney Machine link: "${String(raw).slice(0, 120)}"` }; return renderImport(); }
   importState = { url, loading: true };
   renderImport();
   try {
     const page = await tm.fetchPage(url);
     handleHtml(page.html, tm.normalizeUrl(page.url));
   } catch (e) {
-    importState = { url, error: e.message };
+    importState = { url, error: e.message || String(e) };
   }
   renderImport();
 }
@@ -483,7 +484,7 @@ function renderSettings() {
     </div>` : ''}
 
     <button class="btn danger block" data-action="reset">Erase all data</button>
-    <p class="muted small center">Lax Stats · v1.2</p>
+    <p class="muted small center">Lax Stats · v1.3</p>
   `;
 
   $('#proxy-url').addEventListener('change', e => store.update(st => (st.settings.proxyUrl = e.target.value.trim())));
@@ -806,7 +807,6 @@ document.addEventListener('click', async e => {
         editPlayerDialog(store.activePlayer(), { welcome: true });
       }
       break;
-    case 'load-url': loadUrl($('#tm-url').value); break;
     case 'pick-link':
       if (el.dataset.kind === 'team') pickTeam({ id: el.dataset.id, name: el.dataset.name, url: el.dataset.url });
       else loadUrl(el.dataset.url);
@@ -833,9 +833,6 @@ document.addEventListener('click', async e => {
   }
 });
 
-document.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && e.target.id === 'tm-url') loadUrl(e.target.value);
-});
 
 function flash(el) { if (!el) return; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
 
@@ -852,6 +849,28 @@ $('#dialog').addEventListener('cancel', e => { if (e.target.dataset.locked) e.pr
 if (!store.get().settings.setupDone) editPlayerDialog(store.activePlayer(), { welcome: true });
 
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
+// Show unexpected errors on screen instead of failing silently.
+let reportingError = false;
+function showAppError(msg) {
+  if (reportingError) return;
+  reportingError = true;
+  try {
+    if (location.hash.startsWith('#/import')) {
+      importState = { url: ($('#tm-url') || {}).value || '', error: 'App error: ' + msg };
+      renderImport();
+    } else toast('App error: ' + msg);
+  } catch { alert('App error: ' + msg); }
+  reportingError = false;
+}
+window.addEventListener('error', e => showAppError(e.message || String(e.error)));
+window.addEventListener('unhandledrejection', e => showAppError((e.reason && e.reason.message) || String(e.reason)));
+
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW failed', err));
+  // When a new version installs, reload once so it's used immediately.
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController && !reloaded) { reloaded = true; location.reload(); }
+  });
+  navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(err => console.warn('SW failed', err));
 }

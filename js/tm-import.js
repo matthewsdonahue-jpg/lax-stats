@@ -35,7 +35,11 @@ export function proxyFor(url) {
 // - iPhone Safari lands on /Public/mobile/webapp/index.aspx?IDTournament=…
 // - The "Share" button gives a short link like tourneymachine.com/R190656 (the proxy follows it)
 export function normalizeUrl(input) {
-  let u = (input || '').trim();
+  // Strip invisible characters iOS can add when pasting, and pull the link out of
+  // share text like "Check out Blackjack Classic 2026 https://tourneymachine.com/R190656".
+  let u = String(input || '').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim();
+  const found = /https?:\/\/[^\s<>"']+/i.exec(u) || /(?:www\.)?tourneymachine\.com\/[^\s<>"']*/i.exec(u);
+  if (found) u = found[0].replace(/[).,;]+$/, '');
   if (!u) return '';
   if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
   if (!/\/mobile\//i.test(u)) return u;
