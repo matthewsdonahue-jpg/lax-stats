@@ -342,3 +342,10 @@ body.watch-mode .brand { pointer-events: none; }
 .w-foot { text-align: center; color: var(--muted); font-size: 13px; margin: 14px 0 0; }
 .w-foot.err { color: var(--danger); }
 .w-foot a { color: var(--accent); }
+
+/* ---------- quarters ---------- */
+.periods { flex-basis: 100%; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
+.period { min-height: 40px; border-radius: 10px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); background: transparent; color: inherit; font-weight: 800; font-size: 15px; }
+.period.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.w-top > span:first-child { white-space: nowrap; flex: none; }
+.w-meta { min-width: 0; }

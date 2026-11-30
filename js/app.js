@@ -130,7 +130,7 @@ function statusBadge(g, r) {
   const st = store.gameStatus(g);
   if (st === 'live') {
     const sc = store.score(g);
-    return `<div class="gc-res live"><span class="dot"></span>LIVE${sc.us != null && sc.them != null ? ` ${sc.us}-${sc.them}` : ''}</div>`;
+    return `<div class="gc-res live"><span class="dot"></span>LIVE${g.period ? ' ' + h(g.period) : ''}${sc.us != null && sc.them != null ? ` · ${sc.us}-${sc.them}` : ''}</div>`;
   }
   if (r && st !== 'upcoming') return `<div class="gc-res ${r.r}">${h(r.text)}</div>`;
   return '<div class="gc-chev">›</div>';
@@ -235,8 +235,11 @@ function renderGame(id) {
             <button class="sb-btn" data-action="score" data-k="${k}" data-d="1" aria-label="plus">+</button>
           </div>
         </div>`).join('<div class="sb-dash">:</div>')}
+      <div class="periods" role="group" aria-label="Quarter">
+        ${store.PERIODS.map(q => `<button class="period ${g.period === q ? 'on' : ''}" data-action="period" data-p="${q}">${q}</button>`).join('')}
+      </div>
       <div class="sb-status">
-        ${{ live: '<span class="w-live"><span class="dot"></span>LIVE</span>', final: '<span class="w-final">Final</span>', past: '<span class="w-final">Ended</span>', upcoming: `<span class="muted">Starts ${h(g.time || 'TBD')}</span>` }[store.gameStatus(g)]}
+        ${{ live: `<span class="w-live"><span class="dot"></span>LIVE${g.period ? ' · ' + h(g.period) : ''}</span>`, final: '<span class="w-final">Final</span>', past: '<span class="w-final">Ended</span>', upcoming: `<span class="muted">Starts ${h(g.time || 'TBD')}</span>` }[store.gameStatus(g)]}
         <button class="btn small ghost" data-action="toggle-final">${g.status === 'final' ? 'Reopen game' : 'Mark final'}</button>
       </div>
     </div>
@@ -540,7 +543,7 @@ function renderSettings() {
     </div>` : ''}
 
     <button class="btn danger block" data-action="reset">Erase all data</button>
-    <p class="muted small center">Lax Stats · v1.6</p>
+    <p class="muted small center">Lax Stats · v1.7</p>
   `;
 
   const dn = $('#device-name');
@@ -965,6 +968,14 @@ document.addEventListener('click', async e => {
       const text = `Track ${name} stats with me in Lax Stats. Open this link on your phone: ${url}\n(or enter team code ${fmtCode(link.code)} under Settings → Join a team)`;
       if (navigator.share) { try { await navigator.share({ title: `${name} team code`, text }); } catch { /* cancelled */ } }
       else { try { await navigator.clipboard.writeText(text); toast('Copied — paste it into a text'); } catch { prompt('Copy this message:', text); } }
+      break;
+    }
+    case 'period': {
+      const g = s.games.find(x => x.id === gameId);
+      if (!g || g.period === el.dataset.p) break;
+      store.setPeriod(gameId, el.dataset.p);
+      toast(el.dataset.p === 'OT' ? 'Overtime' : 'Quarter ' + el.dataset.p.slice(1));
+      render();
       break;
     }
     case 'toggle-final': {

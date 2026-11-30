@@ -267,7 +267,9 @@ export function gameStart(g) {
 export function gameStatus(g, now = Date.now()) {
   if (g.status === 'final') return 'final';
   const start = gameStart(g);
-  if (!start) return 'upcoming';
+  if (!start) return g.period ? 'live' : 'upcoming';
+  // Someone set the quarter: live even if the game started late or runs long.
+  if (g.period && now > start.getTime() - 3 * 3600000 && now < start.getTime() + 6 * 3600000) return 'live';
   if (!g.time) {                                  // date only: live all that day
     const day = new Date(now); day.setHours(0, 0, 0, 0);
     const t = start.getTime();
@@ -277,6 +279,28 @@ export function gameStatus(g, now = Date.now()) {
   if (now < t - LIVE_BEFORE_MIN * 60000) return 'upcoming';
   if (now <= t + LIVE_AFTER_MIN * 60000) return 'live';
   return 'past';
+}
+
+// ---- quarters --------------------------------------------------------------
+export const PERIODS = ['Q1', 'Q2', 'Q3', 'Q4', 'OT'];
+
+// Set the current quarter and log when it started (used to tag goals by quarter).
+export function setPeriod(gameId, period) {
+  update(s => {
+    const g = s.games.find(x => x.id === gameId);
+    if (!g || g.period === period) return;
+    g.period = period;
+    g.periodLog = [...(g.periodLog || []), { period, at: new Date().toISOString() }];
+    if (g.status === 'final') g.status = '';
+  });
+}
+
+// Which quarter was it at a given moment? ('' if quarters weren't being tracked yet)
+export function periodAt(g, when) {
+  const t = typeof when === 'number' ? when : Date.parse(when);
+  let p = '';
+  (g.periodLog || []).forEach(x => { if (Date.parse(x.at) <= t + 5000) p = x.period; });  // 5s grace for clock differences between phones
+  return p;
 }
 
 // Totals for one player across a list of games.

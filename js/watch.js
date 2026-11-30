@@ -3,7 +3,7 @@
 
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { resolveTheme, applyTheme } from './themes.js';
-import { gameStatus, timeToMinutes } from './store.js';
+import { gameStatus, timeToMinutes, periodAt } from './store.js';
 
 const KEY = 'laxstats.watch';
 const REFRESH_MS = 10000;
@@ -101,7 +101,7 @@ function gameView(g, events, players) {
     const p = players.find(x => x.id === who);
     return p ? `${p.name}${p.number ? ' #' + p.number : ''}` : 'Goal';
   };
-  return { us, them, goals: goals.map(x => ({ text: label(x.who), opp: x.who === '_them', at: new Date(x.at) })).reverse() };
+  return { us, them, goals: goals.map(x => ({ text: label(x.who), opp: x.who === '_them', at: new Date(x.at), q: periodAt(g, x.at) })).reverse() };
 }
 
 function draw() {
@@ -134,7 +134,7 @@ function draw() {
 
   const big = ({ g, st, v }) => {
     const hasScore = v.us != null && v.them != null;
-    const badge = st === 'live' ? '<span class="w-live"><span class="dot"></span>LIVE</span>'
+    const badge = st === 'live' ? `<span class="w-live"><span class="dot"></span>LIVE${g.period ? ' · ' + h(g.period === 'OT' ? 'Overtime' : g.period) : ''}</span>`
       : (st === 'final' || st === 'past') ? '<span class="w-final">Final</span>'
       : `<span class="w-time">${h(g.time || 'Time TBD')}</span>`;
     const win = hasScore && (st === 'final' || st === 'past') ? (v.us > v.them ? 'W' : v.us < v.them ? 'L' : 'T') : '';
@@ -143,7 +143,7 @@ function draw() {
       <div class="w-row us"><span>${h(teamName)}</span><b>${hasScore ? v.us : ''}</b></div>
       <div class="w-row"><span>${h(g.opponent || 'Opponent TBD')}</span><b>${hasScore ? v.them : ''}</b></div>
       ${win ? `<div class="w-result ${win}">${win === 'W' ? 'Win' : win === 'L' ? 'Loss' : 'Tie'}</div>` : ''}
-      ${v.goals.length ? `<ul class="w-goals">${v.goals.map(x => `<li class="${x.opp ? 'opp' : ''}"><span>${x.opp ? '' : '🥍 '}${h(x.text)}</span><time>${h(fmtTime(x.at))}</time></li>`).join('')}</ul>` : ''}
+      ${v.goals.length ? `<ul class="w-goals">${v.goals.map(x => `<li class="${x.opp ? 'opp' : ''}"><span>${x.opp ? '' : '🥍 '}${h(x.text)}</span><time>${x.q ? h(x.q) + ' · ' : ''}${h(fmtTime(x.at))}</time></li>`).join('')}</ul>` : ''}
     </div>`;
   };
   const small = ({ g, st, v }) => {
@@ -157,7 +157,7 @@ function draw() {
   };
 
   viewEl.innerHTML = `
-    ${live.length ? `<div class="w-banner"><span class="dot"></span>${live.length === 1 ? 'Game in progress' : live.length + ' games in progress'}</div>` : ''}
+    ${live.length ? `<div class="w-banner"><span class="dot"></span>${live.length === 1 ? `Game in progress${live[0].g.period ? ' · ' + h(live[0].g.period === 'OT' ? 'Overtime' : 'Quarter ' + live[0].g.period.slice(1)) : ''}` : live.length + ' games in progress'}</div>` : ''}
     ${today.length ? `<h3 class="group-t">Today · ${h(fmtDay(today[0].g.date))}</h3>${today.map(big).join('')}` : ''}
     ${!today.length && upcoming.length ? `<h3 class="group-t">Next game</h3>${big(upcoming[0])}` : ''}
     ${upcoming.length > (today.length ? 0 : 1) ? `<h3 class="group-t">Coming up</h3><div class="card list">${upcoming.slice(today.length ? 0 : 1, 12).map(small).join('')}</div>` : ''}
