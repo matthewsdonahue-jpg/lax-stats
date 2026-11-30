@@ -292,3 +292,13 @@ dialog[open] { animation: up .22s ease-out; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 @media (min-width: 420px) { .counters { gap: 12px; } }
+
+/* ---------- team sharing ---------- */
+.code-box { display: grid; gap: 2px; text-align: center; padding: 14px; border-radius: 14px; background: var(--primary); color: var(--on-primary); border: 1px dashed var(--accent); }
+.code-box small { font-size: 12px; opacity: .8; text-transform: uppercase; letter-spacing: .06em; }
+.code-box b { font: 800 28px/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .08em; color: var(--accent); }
+.code-input { font-family: ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; }
+.lock-banner { display: flex; align-items: center; gap: 10px; padding: 12px; margin-bottom: 10px; border-radius: 14px; background: var(--surface2); border: 1px solid var(--accent); font-size: 14px; }
+.lock-banner .btn { flex: none; }
+.counters.locked .counter { opacity: .55; }
+.join-link { margin-top: 8px; background: transparent; color: var(--accent); border-color: var(--accent); }

@@ -28,6 +28,25 @@ To host somewhere without serverless functions (GitHub Pages, for example), depl
 `cloudflare-worker.js` as a free Cloudflare Worker and paste its URL into
 **Settings → Schedule proxy**, for example `https://lax-proxy.yourname.workers.dev/?url=`.
 
+## Team sharing (several parents, one export)
+
+Parents can share a team so everyone tracks their own player on the same schedule,
+and any parent's Excel export includes the whole team.
+
+- **Settings → Share** creates a team code (like `MD32-8HPRDV`). **Send code to a parent** texts a join link.
+- Other parents tap the link (or use **Settings → Join a team**), enter their name, and pick or add their player.
+- One phone tracks each player per game. On other phones that player shows read-only with a **Take over** button.
+- Taps are saved on the phone first and sent when there's signal, so it works with no reception at the field.
+
+### Setup (one time)
+
+1. Create a Supabase project (the free plan is fine).
+2. In the Supabase **SQL Editor**, run `supabase/migrations/001_team_sharing.sql`.
+3. Put the project URL and publishable key in `js/config.js` and push. Both are meant to be public:
+   the tables are locked, and the app can only reach a team through functions that require its code.
+4. `netlify/functions/keepalive.mjs` runs daily on Netlify and makes one tiny query, so the free
+   project never pauses for inactivity.
+
 ## Run locally
 
 ```
@@ -59,6 +78,9 @@ pick up the new version the next time they open (possibly on the second launch).
 | `js/export.js`, `js/xlsx.js` | Excel workbook and a dependency-free .xlsx writer |
 | `js/themes.js` | Team color themes |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and Home Screen install |
+| `js/sync.js`, `js/config.js` | Team sharing: offline-first sync with Supabase |
+| `supabase/migrations/` | Database tables and functions for team sharing |
+| `netlify/functions/keepalive.mjs` | Daily query that keeps the free Supabase project awake |
 | `netlify/functions/tm.mjs`, `netlify.toml` | Netlify function proxy at `/api/tm` (tourneymachine.com only) |
 | `cloudflare-worker.js` | Optional alternative proxy |
 

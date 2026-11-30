@@ -2,6 +2,8 @@ import * as store from './store.js';
 import { THEMES, resolveTheme, applyTheme } from './themes.js';
 import * as tm from './tm-import.js';
 import { exportExcel, shareOrDownload } from './export.js';
+import * as sync from './sync.js';
+import { APP_URL } from './config.js';
 
 // ---------------------------------------------------------------------------
 // tiny helpers
@@ -61,6 +63,15 @@ const isStandalone = () => window.matchMedia('(display-mode: standalone)').match
 
 // ---------------------------------------------------------------------------
 // theme + header
+function syncLabel(teamId) {
+  const st = sync.getStatus(), n = sync.pendingCount(teamId);
+  if (st.state === 'syncing') return 'Shared · syncing…';
+  if (st.state === 'offline') return `Shared · offline${n ? ` · ${n} waiting` : ''}`;
+  if (st.state === 'error') return 'Shared · sync problem';
+  return n ? `Shared · ${n} to send` : 'Shared · up to date';
+}
+const fmtCode = c => (c && c.length > 6 ? c.slice(0, -6) + '-' + c.slice(-6) : c || '');
+
 function refreshChrome() {
   const team = store.activeTeam();
   const theme = resolveTheme(team);
@@ -69,7 +80,7 @@ function refreshChrome() {
     ? `<img src="${h(team.logo)}" alt="">`
     : `<span>${h(theme.mascot || 'LAX')}</span>`;
   const name = store.teamName(team) || 'My Team';
-  $('#brand').innerHTML = `<div class="badge">${logo}</div><div class="brand-text"><div class="team">${h(name)}</div><div class="sub">Lacrosse Stats</div></div>`;
+  $('#brand').innerHTML = `<div class="badge">${logo}</div><div class="brand-text"><div class="team">${h(name)}</div><div class="sub">${h(sync.isShared(team.id) ? syncLabel(team.id) : 'Lacrosse Stats')}</div></div>`;
   const p = store.activePlayer();
   $('#player-chip').innerHTML = `${p.number ? `<b>#${h(p.number)}</b> ` : ''}${h(p.name || 'Choose player')}<span class="caret">▾</span>`;
   document.title = name + ' Stats';
@@ -84,6 +95,13 @@ function route() {
     a.classList.toggle('active', a.dataset.tab === (name === 'game' ? 'games' : name)));
   document.body.dataset.view = name;
   if (name !== 'game') releaseWake();
+  if (name === 'join') {            // link from another parent: #/join/CODE
+    history.replaceState(null, '', '#/settings');
+    document.body.dataset.view = 'settings';
+    renderSettings();
+    setTimeout(() => openJoinDialog(decodeURIComponent(arg || '')), 0);
+    return;
+  }
   ({ games: renderGames, game: () => renderGame(arg), stats: renderStats, import: renderImport, settings: renderSettings }[name] || renderGames)();
 }
 function render() {
@@ -167,6 +185,8 @@ function renderGame(id) {
   const stats = store.enabledStats();
   const mates = s.players.filter(pl => pl.teamId === p.teamId);
   const fo = (line.fow || 0) + (line.fol || 0);
+  const tk = sync.isShared(p.teamId) ? sync.trackerOf(p.teamId, g.id, p.id) : null;
+  const locked = !!(tk && tk.deviceId !== sync.deviceId());
   requestWake();
 
   view.innerHTML = `
@@ -194,14 +214,18 @@ function renderGame(id) {
     ${mates.length > 1 ? `<div class="chips">${mates.map(pl =>
       `<button class="chip ${pl.id === p.id ? 'on' : ''}" data-action="pick-player" data-id="${pl.id}">${pl.number ? '#' + h(pl.number) + ' ' : ''}${h(pl.name)}</button>`).join('')}</div>` : ''}
 
-    <div class="counters">
+    ${locked ? `<div class="lock-banner">
+      <div><b>${h(tk.deviceName || 'Another parent')}</b> is tracking ${h(p.name || 'this player')} in this game. Their taps show up here automatically.</div>
+      <button class="btn small" data-action="take-over">Take over</button>
+    </div>` : ''}
+    <div class="counters ${locked ? 'locked' : ''}">
       ${stats.map(st => `
         <div class="counter" data-key="${st.key}">
           <div class="c-label">${h(st.label)}</div>
           <div class="c-num">${line[st.key] || 0}</div>
           <div class="c-btns">
-            <button class="c-minus" data-action="bump" data-k="${st.key}" data-d="-1" aria-label="Remove ${h(st.label)}">−</button>
-            <button class="c-plus" data-action="bump" data-k="${st.key}" data-d="1" aria-label="Add ${h(st.label)}">+</button>
+            <button class="c-minus" data-action="bump" data-k="${st.key}" data-d="-1" aria-label="Remove ${h(st.label)}" ${locked ? 'disabled' : ''}>−</button>
+            <button class="c-plus" data-action="bump" data-k="${st.key}" data-d="1" aria-label="Add ${h(st.label)}" ${locked ? 'disabled' : ''}>+</button>
           </div>
         </div>`).join('')}
     </div>
@@ -437,6 +461,8 @@ function renderSettings() {
       <button class="btn small" data-action="add-player">${ICONS.plus} Add player</button>
     </div>
 
+    ${sync.configured() ? sharingCard(team) : ''}
+
     <h3 class="group-t">${h(team.club || 'Team')} colors</h3>
     <div class="card">
       <p class="muted small">Used for every ${h(team.club || 'club')} team. To change a player's club or grad year, edit the player above.</p>
@@ -484,9 +510,11 @@ function renderSettings() {
     </div>` : ''}
 
     <button class="btn danger block" data-action="reset">Erase all data</button>
-    <p class="muted small center">Lax Stats · v1.3</p>
+    <p class="muted small center">Lax Stats · v1.4</p>
   `;
 
+  const dn = $('#device-name');
+  if (dn) dn.addEventListener('change', e => sync.setDeviceName(e.target.value));
   $('#proxy-url').addEventListener('change', e => store.update(st => (st.settings.proxyUrl = e.target.value.trim())));
   view.querySelectorAll('[data-stat]').forEach(cb => cb.addEventListener('change', () => {
     store.update(st => {
@@ -523,6 +551,32 @@ function renderSettings() {
       if (confirm('Replace everything on this device with this backup?')) { store.replaceAll(data); toast('Backup restored'); render(); }
     } catch (err) { alert('Could not restore: ' + err.message); }
   });
+}
+
+function sharingCard(team) {
+  const link = sync.linkOf(team.id);
+  const name = store.teamName(team);
+  if (!link) return `<h3 class="group-t">Share with other parents</h3>
+    <div class="card stack">
+      <p class="muted small">Share <b>${h(name)}</b> so other parents can track their own players on the same schedule. Everyone's stats end up in one Excel export.</p>
+      <button class="btn primary block" data-action="share-team">Share ${h(name)}</button>
+      <button class="btn block" data-action="join-team">Join a team with a code</button>
+    </div>`;
+  const st = sync.getStatus(), n = sync.pendingCount(team.id);
+  const when = link.lastSync ? new Date(link.lastSync).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'not yet';
+  const state = st.state === 'offline' ? `Offline${n ? ` — ${n} change${n === 1 ? '' : 's'} will send when you're back online` : ''}`
+    : st.state === 'error' ? 'Sync problem: ' + st.error
+    : n ? `${n} change${n === 1 ? '' : 's'} waiting to send` : 'Up to date';
+  return `<h3 class="group-t">Shared team</h3>
+    <div class="card stack">
+      <div class="code-box"><small>Team code for ${h(name)}</small><b>${h(fmtCode(link.code))}</b></div>
+      <button class="btn primary block" data-action="send-code">Send code to a parent</button>
+      <p class="muted small">${h(state)} · Last synced ${h(when)}</p>
+      <label class="field"><span>Your name (other parents see it when you're tracking)</span>
+        <input id="device-name" class="input" value="${h(sync.deviceName())}" placeholder="e.g. Matt"></label>
+      <div class="two"><button class="btn" data-action="sync-now">Sync now</button><button class="btn" data-action="join-team">Join another team</button></div>
+      <button class="btn danger block" data-action="leave-team">Stop sharing on this phone</button>
+    </div>`;
 }
 
 // All teams in the same club share colors and logo.
@@ -623,9 +677,9 @@ function editGameDialog(game) {
 }
 
 // Add/edit a player, and choose their team (club + graduation year).
-function editPlayerDialog(player, { welcome = false } = {}) {
+function editPlayerDialog(player, { welcome = false, teamId = '' } = {}) {
   const s = store.get();
-  const p = player || { name: '', number: '', position: '', teamId: store.activeTeam().id };
+  const p = player || { name: '', number: '', position: '', teamId: teamId || store.activeTeam().id };
   const team = store.teamOf(p);
   const clubs = [...new Set([...THEMES.filter(t => t.club).map(t => t.club), ...s.teams.map(t => t.club)].filter(Boolean))];
   const years = store.gradYears();
@@ -637,6 +691,7 @@ function editPlayerDialog(player, { welcome = false } = {}) {
         <div class="badge big">${team.logo ? `<img src="${h(team.logo)}" alt="">` : `<span>${h(theme.mascot)}</span>`}</div>
         <h3>Who are you tracking?</h3>
         <p class="muted small">Pick the player and their team. You can change this or add more players later.</p>
+        ${sync.configured() ? '<button class="btn small join-link" data-dlg="join">Another parent sent you a team code? Join</button>' : ''}
       </div>` : `<h3>${player ? 'Edit player' : 'Add player'}</h3>`}
     <label class="field"><span>Player name</span><input name="name" class="input" required autocomplete="off" placeholder="e.g. Jack Smith" value="${h(p.name)}"></label>
     <div class="two">
@@ -659,6 +714,7 @@ function editPlayerDialog(player, { welcome = false } = {}) {
     <div class="team-preview">Team: <b id="team-preview"></b></div>
     ${player && s.players.length > 1 ? '<button class="btn danger block" data-dlg="delete">Remove player</button>' : ''}
   `, (data, btn) => {
+    if (btn && btn.dataset.dlg === 'join') { setTimeout(() => openJoinDialog(''), 0); return; }
     if (btn && btn.dataset.dlg === 'delete') {
       if (confirm(`Remove ${player.name} and all of their stats?`)) {
         store.update(st => {
@@ -705,6 +761,72 @@ function editPlayerDialog(player, { welcome = false } = {}) {
   preview();
 }
 
+// Join a team another parent shared.
+let joining = false;
+function openJoinDialog(code = '') {
+  joining = false;
+  openDialog(`
+    <h3>Join a shared team</h3>
+    <p class="muted small">Enter the team code another parent sent you.</p>
+    <label class="field"><span>Team code</span>
+      <input name="code" class="input code-input" required autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="MD32-XXXXXX" value="${h(fmtCode(code.toUpperCase()))}"></label>
+    <label class="field"><span>Your name</span>
+      <input name="me" class="input" required autocomplete="given-name" placeholder="e.g. Kelly" value="${h(sync.deviceName())}"></label>
+    <p class="muted small">Other parents see your name when you're tracking a player.</p>
+  `, data => {
+    joining = true;
+    sync.setDeviceName(data.me);
+    doJoin(data.code);
+  }, { okLabel: 'Join team' });
+  $('#dialog').addEventListener('close', () => {
+    if (!joining && !store.get().settings.setupDone) editPlayerDialog(store.activePlayer(), { welcome: true });
+  }, { once: true });
+}
+
+async function doJoin(code) {
+  toast('Joining…');
+  try {
+    const teamId = await sync.joinTeam(code);
+    const team = store.get().teams.find(t => t.id === teamId);
+    toast('Joined ' + store.teamName(team));
+    pickPlayerDialog(teamId);
+  } catch (e) {
+    alert(e.message);
+    openJoinDialog(code);
+  }
+}
+
+// After joining: which player is this phone tracking?
+function pickPlayerDialog(teamId) {
+  const s = store.get();
+  const players = s.players.filter(p => p.teamId === teamId && p.name);
+  const team = s.teams.find(t => t.id === teamId);
+  if (!players.length) { editPlayerDialog(null, { welcome: false, teamId }); return; }
+  openDialog(`
+    <h3>Which player are you tracking?</h3>
+    <p class="muted small">Players already on ${h(store.teamName(team))}:</p>
+    <div class="pick-list">${players.map((p, i) => `
+      <label class="pv"><input type="radio" name="pid" value="${p.id}" ${i === 0 ? 'checked' : ''}>
+        <div><b>${h(store.playerLabel(p))}</b>${p.position ? `<small> · ${h(p.position)}</small>` : ''}</div></label>`).join('')}
+      <label class="pv"><input type="radio" name="pid" value="__new"><div><b>Someone else</b><small> · add a player</small></div></label>
+    </div>
+  `, data => {
+    if (data.pid === '__new') { setTimeout(() => editPlayerDialog(null, { teamId }), 0); return; }
+    store.update(st => { st.activePlayerId = data.pid; st.settings.setupDone = true; });
+    location.hash = '#/games';
+    render();
+  }, { okLabel: 'Done', hideCancel: true });
+}
+
+function askNameThen(fn) {
+  if (sync.deviceName()) return fn();
+  openDialog(`
+    <h3>Your name</h3>
+    <p class="muted small">Other parents see it when you're tracking a player.</p>
+    <label class="field"><span>Your name</span><input name="me" class="input" required autocomplete="given-name" placeholder="e.g. Matt"></label>
+  `, data => { sync.setDeviceName(data.me); setTimeout(fn, 0); }, { okLabel: 'Continue' });
+}
+
 // Sheet for switching which player is being tracked.
 function openSwitcher() {
   const s = store.get();
@@ -744,6 +866,12 @@ document.addEventListener('click', async e => {
       const d = +el.dataset.d, k = el.dataset.k, pid = store.activePlayer().id;
       const before = store.statLine(gameId, pid)[k] || 0;
       if (d < 0 && before === 0) return;
+      const tid = store.activePlayer().teamId;
+      if (sync.isShared(tid)) {
+        const tk = sync.trackerOf(tid, gameId, pid);
+        if (tk && tk.deviceId !== sync.deviceId()) return;          // someone else is tracking
+        if (!tk) sync.claim(tid, gameId, pid);
+      }
       store.bump(gameId, pid, k, d);
       undoStack.push({ type: 'stat', gameId, pid, k, d });
       if (navigator.vibrate) navigator.vibrate(15);
@@ -770,6 +898,38 @@ document.addEventListener('click', async e => {
     }
     case 'pick-player': store.update(st => (st.activePlayerId = el.dataset.id)); render(); break;
     case 'switch-player': openSwitcher(); break;
+    case 'take-over': {
+      const pl = store.activePlayer();
+      askNameThen(() => { sync.claim(pl.teamId, gameId, pl.id); toast('You are tracking ' + (pl.name || 'this player')); render(); });
+      break;
+    }
+    case 'share-team': {
+      const team = store.activeTeam();
+      askNameThen(async () => {
+        toast('Sharing…');
+        try { const code = await sync.shareTeam(team.id); toast('Shared! Code ' + fmtCode(code)); }
+        catch (err) { alert('Could not share: ' + err.message); }
+        render();
+      });
+      break;
+    }
+    case 'join-team': openJoinDialog(''); break;
+    case 'send-code': {
+      const team = store.activeTeam(), link = sync.linkOf(team.id);
+      if (!link) break;
+      const name = store.teamName(team);
+      const url = `${APP_URL}#/join/${link.code}`;
+      const text = `Track ${name} stats with me in Lax Stats. Open this link on your phone: ${url}\n(or enter team code ${fmtCode(link.code)} under Settings → Join a team)`;
+      if (navigator.share) { try { await navigator.share({ title: `${name} team code`, text }); } catch { /* cancelled */ } }
+      else { try { await navigator.clipboard.writeText(text); toast('Copied — paste it into a text'); } catch { prompt('Copy this message:', text); } }
+      break;
+    }
+    case 'sync-now': toast('Syncing…'); sync.syncNow().then(() => { toast(sync.getStatus().state === 'ok' ? 'Up to date' : sync.getStatus().error || 'Will sync when online'); render(); }); break;
+    case 'leave-team': {
+      const team = store.activeTeam();
+      if (confirm(`Stop sharing ${store.teamName(team)} on this phone? Your copy stays here, but it won't get other parents' updates.`)) { sync.leaveTeam(team.id); render(); }
+      break;
+    }
     case 'switch-to':
       $('#dialog').close();
       store.update(st => (st.activePlayerId = el.dataset.id));
@@ -846,7 +1006,21 @@ render();
 
 $('#dialog').addEventListener('click', e => { if (e.target.id === 'dialog' && !e.target.dataset.locked) e.target.close(); });
 $('#dialog').addEventListener('cancel', e => { if (e.target.dataset.locked) e.preventDefault(); });
-if (!store.get().settings.setupDone) editPlayerDialog(store.activePlayer(), { welcome: true });
+if (!store.get().settings.setupDone && !location.hash.startsWith('#/join/')) editPlayerDialog(store.activePlayer(), { welcome: true });
+
+// When other parents' changes arrive, redraw (but not while typing or in a dialog).
+let deferredRender = false;
+sync.onChange(changed => {
+  const busyTyping = document.activeElement && view.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+  if (!changed) return refreshChrome();
+  if (busyTyping || $('#dialog').open) { deferredRender = true; refreshChrome(); return; }
+  render();
+});
+document.addEventListener('focusout', () => setTimeout(() => {
+  if (deferredRender && !$('#dialog').open && !(document.activeElement && view.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) { deferredRender = false; render(); }
+}, 50));
+$('#dialog').addEventListener('close', () => { if (deferredRender) { deferredRender = false; setTimeout(render, 0); } });
+sync.start();
 
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
 // Show unexpected errors on screen instead of failing silently.
