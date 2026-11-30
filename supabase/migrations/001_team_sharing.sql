@@ -254,5 +254,7 @@ $$;
 
 revoke all on function lax_norm_code(text), lax_team_json(teams), lax_create_team(jsonb), lax_join(text),
   lax_pull(text, bigint), lax_push(text, jsonb), lax_ping() from public;
+-- Supabase grants new functions to anon/authenticated by default; internal helpers stay private.
+revoke all on function lax_norm_code(text), lax_team_json(teams) from anon, authenticated;
 grant execute on function lax_create_team(jsonb), lax_join(text), lax_pull(text, bigint),
   lax_push(text, jsonb), lax_ping() to anon, authenticated;
