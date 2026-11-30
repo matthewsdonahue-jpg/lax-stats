@@ -3,6 +3,7 @@ import { THEMES, resolveTheme, applyTheme } from './themes.js';
 import * as tm from './tm-import.js';
 import { exportExcel, shareOrDownload } from './export.js';
 import * as sync from './sync.js';
+import * as watch from './watch.js';
 import { APP_URL } from './config.js';
 
 // ---------------------------------------------------------------------------
@@ -74,6 +75,7 @@ function syncLabel(teamId) {
 const fmtCode = c => (c && c.length > 6 ? c.slice(0, -6) + '-' + c.slice(-6) : c || '');
 
 function refreshChrome() {
+  if (watch.active()) return;
   const team = store.activeTeam();
   const theme = resolveTheme(team);
   applyTheme(theme);
@@ -95,6 +97,8 @@ function route() {
   document.querySelectorAll('.tabbar a').forEach(a =>
     a.classList.toggle('active', a.dataset.tab === (name === 'game' ? 'games' : name)));
   document.body.dataset.view = name;
+  if (name === 'watch') { releaseWake(); watch.show(decodeURIComponent(arg || ''), view); return; }
+  watch.hide();
   if (name !== 'game') releaseWake();
   if (name === 'join') {            // link from another parent: #/join/CODE
     history.replaceState(null, '', '#/settings');
@@ -111,10 +115,27 @@ function render() {
   route();
   window.scrollTo(0, y);
 }
-window.addEventListener('hashchange', () => { refreshChrome(); route(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => {
+  route(); refreshChrome(); window.scrollTo(0, 0);
+  // Someone who only had the watch page open and now opens the tracker: set it up.
+  if (!watch.active() && !store.get().settings.setupDone && !$('#dialog').open && !location.hash.startsWith('#/join/')) {
+    editPlayerDialog(store.activePlayer(), { welcome: true });
+  }
+});
 
 // ---------------------------------------------------------------------------
 // GAMES LIST
+// Right side of a game card: LIVE + score, final result, or a chevron.
+function statusBadge(g, r) {
+  const st = store.gameStatus(g);
+  if (st === 'live') {
+    const sc = store.score(g);
+    return `<div class="gc-res live"><span class="dot"></span>LIVE${sc.us != null && sc.them != null ? ` ${sc.us}-${sc.them}` : ''}</div>`;
+  }
+  if (r && st !== 'upcoming') return `<div class="gc-res ${r.r}">${h(r.text)}</div>`;
+  return '<div class="gc-chev">›</div>';
+}
+
 function statSummary(gameId, playerId) {
   const l = store.statLine(gameId, playerId);
   const parts = [];
@@ -130,7 +151,10 @@ function renderGames() {
   const p = store.activePlayer();
   const now = Date.now();
   const all = store.sortedGames();
-  const isPast = g => { const dt = gameDateTime(g); return (dt && dt.getTime() + 90 * 60000 < now) || result(g) || store.gameHasStats(g.id, p.id); };
+  const isPast = g => {
+    const st = store.gameStatus(g, now);
+    return st === 'final' || st === 'past' || (!g.date && (result(g) || store.gameHasStats(g.id, p.id)));
+  };
   let list = gamesFilter === 'upcoming' ? all.filter(g => !isPast(g))
     : gamesFilter === 'past' ? all.filter(isPast).reverse() : all;
 
@@ -167,7 +191,7 @@ function renderGames() {
           <div class="gc-meta">${g.location ? `${ICONS.pin}${h(g.location)}` : ''}</div>
           ${sum ? `<div class="gc-stats">${h(sum)}</div>` : ''}
         </div>
-        ${r ? `<div class="gc-res ${r.r}">${h(r.text)}</div>` : '<div class="gc-chev">›</div>'}
+        ${statusBadge(g, r)}
       </a>`;
     });
   }
@@ -211,6 +235,10 @@ function renderGame(id) {
             <button class="sb-btn" data-action="score" data-k="${k}" data-d="1" aria-label="plus">+</button>
           </div>
         </div>`).join('<div class="sb-dash">:</div>')}
+      <div class="sb-status">
+        ${{ live: '<span class="w-live"><span class="dot"></span>LIVE</span>', final: '<span class="w-final">Final</span>', past: '<span class="w-final">Ended</span>', upcoming: `<span class="muted">Starts ${h(g.time || 'TBD')}</span>` }[store.gameStatus(g)]}
+        <button class="btn small ghost" data-action="toggle-final">${g.status === 'final' ? 'Reopen game' : 'Mark final'}</button>
+      </div>
     </div>
 
     ${mates.length > 1 ? `<div class="chips">${mates.map(pl =>
@@ -512,7 +540,7 @@ function renderSettings() {
     </div>` : ''}
 
     <button class="btn danger block" data-action="reset">Erase all data</button>
-    <p class="muted small center">Lax Stats · v1.5</p>
+    <p class="muted small center">Lax Stats · v1.6</p>
   `;
 
   const dn = $('#device-name');
@@ -573,6 +601,12 @@ function sharingCard(team) {
     <div class="card stack">
       <div class="code-box"><small>Team code for ${h(name)}</small><b>${h(fmtCode(link.code))}</b></div>
       <button class="btn primary block" data-action="send-code">Send code to a parent</button>
+      <div class="watch-box">
+        <b>Family watch link</b>
+        <p class="muted small">A view-only live scoreboard for grandparents and friends: scores, who scored, and the schedule. It can't change anything.</p>
+        ${link.watchCode ? `<button class="btn block" data-action="send-watch">Send watch link</button>`
+          : '<p class="muted small">Tap Sync now to get the watch link.</p>'}
+      </div>
       <p class="muted small">${h(state)} · Last synced ${h(when)}</p>
       <label class="field"><span>Your name (other parents see it when you're tracking)</span>
         <input id="device-name" class="input" value="${h(sync.deviceName())}" placeholder="e.g. Matt"></label>
@@ -933,6 +967,25 @@ document.addEventListener('click', async e => {
       else { try { await navigator.clipboard.writeText(text); toast('Copied — paste it into a text'); } catch { prompt('Copy this message:', text); } }
       break;
     }
+    case 'toggle-final': {
+      const g = s.games.find(x => x.id === gameId);
+      if (!g) break;
+      store.update(() => { g.status = g.status === 'final' ? '' : 'final'; });
+      toast(g.status === 'final' ? 'Marked final' : 'Game reopened');
+      render();
+      break;
+    }
+    case 'send-watch': {
+      const team = store.activeTeam(), link = sync.linkOf(team.id);
+      if (!link || !link.watchCode) break;
+      const name = store.teamName(team);
+      const url = `${APP_URL}#/watch/${link.watchCode}`;
+      const text = `Follow ${name} live: scores and who scored, updated during games. ${url}`;
+      if (navigator.share) { try { await navigator.share({ title: `${name} live scores`, text }); } catch { /* cancelled */ } }
+      else { try { await navigator.clipboard.writeText(text); toast('Copied — paste it into a text'); } catch { prompt('Copy this message:', text); } }
+      break;
+    }
+    case 'leave-watch': watch.forget(); break;
     case 'sync-now': toast('Syncing…'); sync.syncNow().then(() => { toast(sync.getStatus().state === 'ok' ? 'Up to date' : sync.getStatus().error || 'Will sync when online'); render(); }); break;
     case 'leave-team': {
       const team = store.activeTeam();
@@ -1015,7 +1068,11 @@ render();
 
 $('#dialog').addEventListener('click', e => { if (e.target.id === 'dialog' && !e.target.dataset.locked) e.target.close(); });
 $('#dialog').addEventListener('cancel', e => { if (e.target.dataset.locked) e.preventDefault(); });
-if (!store.get().settings.setupDone && !location.hash.startsWith('#/join/')) editPlayerDialog(store.activePlayer(), { welcome: true });
+if (!store.get().settings.setupDone && !location.hash.startsWith('#/watch/') && watch.rememberedCode() && !location.hash.startsWith('#/join/')) {
+  location.hash = '#/watch/' + watch.rememberedCode();
+} else if (!store.get().settings.setupDone && !location.hash.startsWith('#/join/') && !location.hash.startsWith('#/watch/')) {
+  editPlayerDialog(store.activePlayer(), { welcome: true });
+}
 
 // When other parents' changes arrive, redraw (but not while typing or in a dialog).
 let deferredRender = false;

@@ -239,6 +239,7 @@ function applyPull(teamId, res, full) {
     const t = s.teams.find(x => x.id === teamId);
     if (!t) return;
 
+    if (res.team && res.team.watchCode) T.watchCode = res.team.watchCode;
     if (res.team) {
       const tr = teamRec(s, t);
       ['club', 'gradYear', 'themeId', 'customTheme', 'logo'].forEach(k => {
@@ -402,7 +403,7 @@ export function claim(teamId, gameId, playerId) {
 }
 
 function newLink(remote) {
-  return { code: remote.code, remoteId: remote.id, cursor: 0, lastSync: null,
+  return { code: remote.code, watchCode: remote.watchCode || '', remoteId: remote.id, cursor: 0, lastSync: null,
     shadow: { team: {}, players: {}, games: {}, stats: {} }, outbox: emptyOutbox(), trackers: {}, claims: [] };
 }
 

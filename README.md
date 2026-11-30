@@ -38,10 +38,18 @@ and any parent's Excel export includes the whole team.
 - One phone tracks each player per game. On other phones that player shows read-only with a **Take over** button.
 - Taps are saved on the phone first and sent when there's signal, so it works with no reception at the field.
 
+### Family watch link (live scores from home)
+
+**Settings → Send watch link** shares a view-only scoreboard (`#/watch/<code>`) for grandparents and
+friends. It shows today's games with LIVE / Final labels, the score, who scored and when, plus the
+upcoming schedule, and it refreshes about every 10 seconds. The watch code is separate from the team
+code and can't change anything. In the tracker, games show **LIVE** from 10 minutes before the start
+until 100 minutes after, or until someone taps **Mark final**.
+
 ### Setup (one time)
 
 1. Create a Supabase project (the free plan is fine).
-2. In the Supabase **SQL Editor**, run `supabase/migrations/001_team_sharing.sql`.
+2. In the Supabase **SQL Editor**, run the files in `supabase/migrations/` in order.
 3. Put the project URL and publishable key in `js/config.js` and push. Both are meant to be public:
    the tables are locked, and the app can only reach a team through functions that require its code.
 4. `netlify/functions/keepalive.mjs` runs daily on Netlify and makes one tiny query, so the free

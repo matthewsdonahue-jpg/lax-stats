@@ -252,6 +252,33 @@ export function timeToMinutes(t) {
   return h * 60 + +m[2];
 }
 
+// ---- game status: upcoming / live / past / final --------------------------
+// "Live" runs from 10 minutes before the scheduled start to 100 minutes after,
+// unless someone marks the game Final sooner.
+export const LIVE_BEFORE_MIN = 10, LIVE_AFTER_MIN = 100;
+
+export function gameStart(g) {
+  if (!g || !g.date) return null;
+  const [y, m, d] = g.date.split('-').map(Number);
+  const mins = timeToMinutes(g.time);
+  return new Date(y, m - 1, d, Math.floor(mins / 60), mins % 60);
+}
+
+export function gameStatus(g, now = Date.now()) {
+  if (g.status === 'final') return 'final';
+  const start = gameStart(g);
+  if (!start) return 'upcoming';
+  if (!g.time) {                                  // date only: live all that day
+    const day = new Date(now); day.setHours(0, 0, 0, 0);
+    const t = start.getTime();
+    return t > day.getTime() ? 'upcoming' : t < day.getTime() ? 'past' : 'live';
+  }
+  const t = start.getTime();
+  if (now < t - LIVE_BEFORE_MIN * 60000) return 'upcoming';
+  if (now <= t + LIVE_AFTER_MIN * 60000) return 'live';
+  return 'past';
+}
+
 // Totals for one player across a list of games.
 export function totals(playerId, games) {
   const t = { gp: 0 };
