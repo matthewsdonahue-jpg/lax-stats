@@ -1,6 +1,6 @@
 // Service worker: cache the app shell so it opens instantly and works offline
 // at the field. Bump VERSION whenever you deploy changes.
-const VERSION = 'lax-stats-v1.1.0';
+const VERSION = 'lax-stats-v1.2.0';
 const SHELL = [
   './',
   './index.html',

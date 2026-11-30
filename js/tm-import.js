@@ -31,6 +31,24 @@ export function proxyFor(url) {
   return new URL('api/tm?url=' + encodeURIComponent(url), location.href).toString();
 }
 
+// Turn the links people actually copy into the regular desktop pages:
+// - iPhone Safari lands on /Public/mobile/webapp/index.aspx?IDTournament=…
+// - The "Share" button gives a short link like tourneymachine.com/R190656 (the proxy follows it)
+export function normalizeUrl(input) {
+  let u = (input || '').trim();
+  if (!u) return '';
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  if (!/\/mobile\//i.test(u)) return u;
+  const t = param(u, 'IDTournament'), d = param(u, 'IDDivision'), tm = param(u, 'IDTeam');
+  if (!t) return u;
+  const base = 'https://www.tourneymachine.com/Public/Results/';
+  const q = 'IDTournament=' + encodeURIComponent(t);
+  if (d && tm) return `${base}Team.aspx?${q}&IDDivision=${encodeURIComponent(d)}&IDTeam=${encodeURIComponent(tm)}`;
+  if (d) return `${base}Division.aspx?${q}&IDDivision=${encodeURIComponent(d)}`;
+  return `${base}Tournament.aspx?${q}`;
+}
+
+// Returns { html, url } where url is the page we ended up on after redirects.
 export async function fetchPage(url) {
   let res;
   try {
@@ -42,11 +60,12 @@ export async function fetchPage(url) {
     const body = await res.text().catch(() => '');
     throw new Error(`Proxy returned ${res.status}. ${body.slice(0, 200)}`);
   }
-  return res.text();
+  const finalUrl = res.headers.get('X-Final-Url') || url;
+  return { html: await res.text(), url: finalUrl };
 }
 
 const param = (href, name) => {
-  const m = new RegExp('[?&]' + name + '=([^&#]+)', 'i').exec(href || '');
+  const m = new RegExp('[?&#/]' + name + '=([^&#/]+)', 'i').exec(href || '');
   return m ? decodeURIComponent(m[1]) : '';
 };
 const clean = s => (s || '').replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
@@ -96,24 +115,38 @@ function firstText(doc, selectors) {
 
 function tournamentName(doc) {
   let t = firstText(doc, [
+    '[id*="Tournament_HyperLink" i]', 'h1 a[href*="Tournament.aspx" i]',
     '[id*="TournamentName" i]', '[class*="tournamentName" i]', '[id*="lblTournament" i]',
     '[class*="tournament-name" i]', '[class*="tournamentTitle" i]',
   ]);
   if (!t) {
     t = clean(doc.title).replace(/\s*[-|–:]\s*(sportsengine\s*)?tourney\s*machine.*$/i, '')
       .replace(/^(sportsengine\s*)?tourney\s*machine\s*[-|–:]\s*/i, '');
+    if (/^(sportsengine\s*)?tourney(\s*machine)?$/i.test(t)) t = '';
   }
   if (!t) t = firstText(doc, ['h1', 'h2']);
   return t;
 }
 
+// Text of a cell up to the first <br> (Tourney Machine puts records/seeds below).
+function firstLine(el) {
+  let out = '';
+  for (const n of el.childNodes) {
+    if (n.nodeName === 'BR') { if (clean(out)) break; continue; }
+    out += n.textContent;
+  }
+  return clean(out) || clean(el.textContent);
+}
+
+// Teams in a scope: links with ?IDTeam=… and cells with data-teamid="…"
+// (schedule rows use data-teamid; standings use links).
 function teamTypeLinks(scope) {
   const seen = new Map();
-  scope.querySelectorAll('a[href]').forEach(a => {
-    const href = a.getAttribute('href');
-    const id = param(href, 'IDTeam');
-    const name = clean(a.textContent);
-    if (id && name && !seen.has(id)) seen.set(id, { id, name, href });
+  scope.querySelectorAll('a[href], [data-teamid]').forEach(el => {
+    const href = el.getAttribute('href') || '';
+    const id = el.getAttribute('data-teamid') || param(href, 'IDTeam');
+    const name = el.hasAttribute('data-teamid') ? firstLine(el) : clean(el.textContent);
+    if (id && name && !seen.has(id)) seen.set(id, { id, name, href, el });
   });
   return [...seen.values()];
 }
@@ -121,7 +154,8 @@ function teamTypeLinks(scope) {
 // Map column index -> semantic role using the table's header row.
 function headerRoles(table) {
   if (!table) return {};
-  let hdr = table.querySelector('thead tr') ||
+  // The column-name row, not a date/title row that spans the whole table.
+  const hdr = [...table.querySelectorAll('tr')].find(tr => tr.querySelectorAll('th').length >= 3) ||
     [...table.querySelectorAll('tr')].find(tr => tr.querySelector('th'));
   if (!hdr) return {};
   const roles = {};
@@ -155,10 +189,10 @@ function cellAt(cells, roles, role) {
  * Parse a team (or division) schedule page.
  * Returns { tournament, teamName, division, games: [...] }
  */
-export function parseSchedule(html, sourceUrl) {
+export function parseSchedule(html, sourceUrl, { teamId = '' } = {}) {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const year = guessYear(doc);
-  const myId = param(sourceUrl, 'IDTeam');
+  const myId = teamId || param(sourceUrl, 'IDTeam');
   const tId = param(sourceUrl, 'IDTournament');
   const tournament = tournamentName(doc);
 
@@ -175,6 +209,12 @@ export function parseSchedule(html, sourceUrl) {
     }
   }
   let division = firstText(doc, ['[id*="DivisionName" i]', '[class*="divisionName" i]', '[id*="lblDivision" i]']);
+  const divId = param(sourceUrl, 'IDDivision');
+  if (!division && divId) {
+    const own = [...doc.querySelectorAll('a[href]')].find(a => param(a.getAttribute('href'), 'IDDivision') === divId && !param(a.getAttribute('href'), 'IDTeam') && clean(a.textContent));
+    if (own) division = clean(own.textContent);
+  }
+  if (!division) division = firstText(doc, ['h1.visible-print']);
   if (!division) {
     const dl = [...doc.querySelectorAll('a[href]')].find(a => /IDDivision=/i.test(a.getAttribute('href')) && clean(a.textContent).length < 60);
     if (dl) division = clean(dl.textContent);
@@ -201,13 +241,15 @@ export function parseSchedule(html, sourceUrl) {
     const time = parseTime(rowText);
     const isHeader = cells.length && cells.every(c => c.tagName === 'TH');
 
-    if (!time || isHeader) {
+    if (!time || isHeader || cells.length < 3) {
       if (rowText.length < 80) { const d = parseDate(rowText, year); if (d) currentDate = d; }
       return;
     }
 
     const roles = headerRoles(tr.closest('table'));
     const links = teamTypeLinks(tr);
+    // Following one team: skip games it isn't in.
+    if (myId && links.length && !links.some(l => l.id === myId)) return;
     const date = parseDate(rowText, year) || currentDate;
 
     // --- teams
@@ -249,8 +291,14 @@ export function parseSchedule(html, sourceUrl) {
     // --- scores
     let ourScore = '', oppScore = '', scorePair = false;
     const isInt = t => /^\d{1,2}$/.test(t);
-    const cellOf = l => cells.findIndex(c => [...c.querySelectorAll('a[href]')].some(a => param(a.getAttribute('href'), 'IDTeam') === l.id));
-    if (them.id) {
+    const cellOf = l => cells.findIndex(c => c.getAttribute('data-teamid') === l.id ||
+      [...c.querySelectorAll('a[href], [data-teamid]')].some(a => (a.getAttribute('data-teamid') || param(a.getAttribute('href'), 'IDTeam')) === l.id));
+    const scoreCols = Object.keys(roles).filter(k => roles[k] === 'score').map(Number);
+    if (them.id && us && scoreCols.length === 2) {
+      // "Team | Score | Score | Team": first score goes with the first team.
+      const [a, b] = scoreCols.map(i => texts[i] || '');
+      if (isInt(a) && isInt(b)) [ourScore, oppScore] = cellOf(us) <= cellOf(them) ? [a, b] : [b, a];
+    } else if (them.id) {
       const ti = cellOf(them);
       const ui = us ? cellOf(us) : -1;
       const near = i => (i < 0 ? '' : [texts[i + 1], texts[i - 1]].find(t => t !== undefined && isInt(t)) || '');
@@ -293,11 +341,15 @@ export function parseSchedule(html, sourceUrl) {
       tournament, division: rowDivision || division,
     };
     if (them.cands) { g._cands = them.cands; g._scorePair = scorePair; }
-    g.sourceKey = [tId || tournament, gameNo || (date + ' ' + time), norm(them.name)].join('|');
+    // Tourney Machine's own game id is the most stable key for refreshes.
+    const gid = tr.getAttribute('data-gameid');
+    g.sourceKey = gid ? `${tId || tournament}|${gid}` : [tId || tournament, gameNo || (date + ' ' + time), norm(them.name)].join('|');
+    if (gid) g._gid = true;
     if (!games.some(x => x.sourceKey === g.sourceKey)) games.push(g);
   });
 
   teamName = resolveTextTeams(games, teamName, tId, tournament) || teamName;
+  games.forEach(g => delete g._gid);
   return { tournament, teamName, division, games };
 }
 
@@ -314,7 +366,7 @@ function resolveTextTeams(games, teamName, tId, tournament) {
   let ours = teamName;
   if (!ours || !pending.some(g => g._cands.some(c => sameTeam(c, ours)))) {
     const t = store.activeTeam();
-    const isHint = c => norm(c).includes(norm(t.club)) && (!t.gradYear || c.includes(t.gradYear));
+    const isHint = c => store.teamMatches(c, t);
     const counts = new Map();
     pending.forEach(g => new Set(g._cands.map(norm)).forEach(n => counts.set(n, (counts.get(n) || 0) + 1)));
     const all = pending.flatMap(g => g._cands);
@@ -332,7 +384,7 @@ function resolveTextTeams(games, teamName, tId, tournament) {
       g.opponent = g._cands.join(' vs ');
     }
     if (ours) g.team = ours;
-    g.sourceKey = [tId || tournament, g.gameNo || (g.date + ' ' + g.time), norm(g.opponent)].join('|');
+    if (!g._gid) g.sourceKey = [tId || tournament, g.gameNo || (g.date + ' ' + g.time), norm(g.opponent)].join('|');
     delete g._cands; delete g._scorePair;
   });
   return ours;
@@ -349,9 +401,11 @@ export function parseLinks(html, sourceUrl) {
   const resolve = href => { try { return new URL(href, base).toString(); } catch { return ''; } };
 
   const teams = teamTypeLinks(doc).map(l => {
-    let url = resolve(l.href);
-    if (!/team/i.test(url) || !param(url, 'IDTournament')) {
-      url = new URL(`Team.aspx?IDTournament=${encodeURIComponent(param(l.href, 'IDTournament') || tId)}&IDTeam=${encodeURIComponent(l.id)}`, base).toString();
+    let url = l.href ? resolve(l.href) : '';
+    if (!/team\.aspx/i.test(url) || !param(url, 'IDTournament')) {
+      // Team pages need the division too, or Tourney Machine redirects to its home page.
+      const d = param(l.href, 'IDDivision') || param(sourceUrl, 'IDDivision');
+      url = new URL(`Team.aspx?IDTournament=${encodeURIComponent(param(l.href, 'IDTournament') || tId)}${d ? '&IDDivision=' + encodeURIComponent(d) : ''}&IDTeam=${encodeURIComponent(l.id)}`, base).toString();
     }
     return { kind: 'team', id: l.id, name: l.name, url };
   });
@@ -360,7 +414,7 @@ export function parseLinks(html, sourceUrl) {
   doc.querySelectorAll('a[href]').forEach(a => {
     const href = a.getAttribute('href');
     const id = param(href, 'IDDivision');
-    const name = clean(a.textContent);
+    const name = clean(a.textContent).replace(/\s*Last Updated.*$/i, '');
     if (id && name && !param(href, 'IDTeam') && !divs.has(id)) {
       divs.set(id, { kind: 'division', id, name, url: resolve(href) });
     }

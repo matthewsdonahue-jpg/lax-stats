@@ -22,7 +22,8 @@ export default {
     if (!ALLOWED.test(new URL(upstream.url).hostname)) return new Response('Bad redirect', { status: 502, headers: cors });
     return new Response(await upstream.text(), {
       status: upstream.status,
-      headers: { ...cors, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'max-age=120' },
+      headers: { ...cors, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'max-age=120',
+        'X-Final-Url': upstream.url, 'Access-Control-Expose-Headers': 'X-Final-Url' },
     });
   },
 };

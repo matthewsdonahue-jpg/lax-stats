@@ -38,6 +38,13 @@ function gameDateTime(g) {
   const mins = store.timeToMinutes(g.time);
   return new Date(y, m - 1, d, Math.floor(mins / 60), mins % 60);
 }
+// "12" -> "Game 12", "P1" -> "Pool 1" (Tourney Machine pool play)
+function gameLabel(no) {
+  if (!no) return '';
+  if (/^\d+$/.test(no)) return 'Game ' + no;
+  const m = /^P(\d+)$/i.exec(no);
+  return m ? 'Pool ' + m[1] : no;
+}
 function result(g) {
   if (g.ourScore === '' || g.ourScore == null || g.oppScore === '' || g.oppScore == null) return null;
   const r = g.ourScore > g.oppScore ? 'W' : g.ourScore < g.oppScore ? 'L' : 'T';
@@ -135,7 +142,7 @@ function renderGames() {
       const r = result(g);
       const sum = statSummary(g.id, p.id);
       html += `<a class="game-card" href="#/game/${g.id}">
-        <div class="gc-time">${h(g.time || 'TBD')}${g.gameNo ? `<small>Game ${h(g.gameNo)}</small>` : ''}</div>
+        <div class="gc-time">${h(g.time || 'TBD')}${g.gameNo ? `<small>${h(gameLabel(g.gameNo))}</small>` : ''}</div>
         <div class="gc-main">
           <div class="gc-opp">${g.homeAway === 'Away' ? '@' : 'vs'} ${h(g.opponent || 'Opponent TBD')}</div>
           <div class="gc-meta">${g.location ? `${ICONS.pin}${h(g.location)}` : ''}</div>
@@ -278,7 +285,8 @@ function renderImport() {
       <p class="muted">Check that the link is a Tourney Machine page. Or add games by hand from the Games tab.</p></div>`;
   } else if (st.links) {
     const q = (st.q || '').toLowerCase();
-    const mine = x => x.kind === 'team' && isMyTeam(x.name);
+    const yr = store.activeTeam().gradYear;
+    const mine = x => x.kind === 'team' ? isMyTeam(x.name) : !!yr && x.name.includes(yr);
     const items = (st.links.teams.length ? st.links.teams : st.links.divisions)
       .filter(x => !q || x.name.toLowerCase().includes(q))
       .sort((a, b) => mine(b) - mine(a));
@@ -286,20 +294,20 @@ function renderImport() {
       <b>${h(st.links.tournament || 'Tournament')}</b>
       <p class="muted">${st.links.teams.length ? 'Pick your team:' : 'Pick your division:'}</p>
       <input id="link-q" class="input" placeholder="Search (e.g. ${h(store.teamName(store.activeTeam()))})" value="${h(st.q || '')}">
-      <div class="pick-list">${items.slice(0, 200).map(x => `<button class="pick" data-action="pick-link" data-url="${h(x.url)}"><span>${h(x.name)}${mine(x) ? '<small class="mine">Your team</small>' : ''}</span><span>›</span></button>`).join('') || '<p class="muted">No matches.</p>'}</div>
+      <div class="pick-list">${items.slice(0, 200).map(x => `<button class="pick" data-action="pick-link" data-kind="${x.kind}" data-id="${h(x.id)}" data-name="${h(x.name)}" data-url="${h(x.url)}"><span>${h(x.name)}${mine(x) ? `<small class="mine">${x.kind === 'team' ? 'Your team' : 'Your grad year'}</small>` : ''}</span><span>›</span></button>`).join('') || '<p class="muted">No matches.</p>'}</div>
     </div>`;
   } else if (st.parsed) {
     const pr = st.parsed;
     body = `<div class="card">
       <label class="field"><span>Tournament</span><input id="imp-t" class="input" value="${h(pr.tournament)}"></label>
-      ${pr.teamName ? `<p class="muted">Tourney Machine team: <b>${h(pr.teamName)}</b>${pr.division ? ' · ' + h(pr.division) : ''}</p>` : ''}
+      ${pr.teamName ? `<p class="muted">Tourney Machine team: <b>${h(pr.teamName)}</b>${pr.division ? ' · Division ' + h(pr.division) : ''}</p>` : ''}
       <p class="muted">Games will be added to <b>${h(store.teamName(store.activeTeam()))}</b>.</p>
       ${yearMismatch(pr.teamName) ? `<p class="warn">This page looks like a ${h(yearMismatch(pr.teamName))} team, but you're tracking ${h(store.teamName(store.activeTeam()))}. Switch players first if that's a different team.</p>` : ''}
       ${pr.games.length ? `<p class="muted">${pr.games.length} game${pr.games.length === 1 ? '' : 's'} found. Uncheck any you don't want.</p>
       <div class="preview">${pr.games.map((g, i) => `
         <label class="pv"><input type="checkbox" data-i="${i}" checked>
           <div><b>${h(fmtDate(g.date))} · ${h(g.time)}</b><div>${g.homeAway === 'Away' ? '@' : 'vs'} ${h(g.opponent)}</div>
-          <small>${h(g.location || '')}${g.gameNo ? ' · Game ' + h(g.gameNo) : ''}${g.ourScore !== '' ? ` · ${g.ourScore}-${g.oppScore}` : ''}</small></div>
+          <small>${h(g.location || '')}${g.gameNo ? ' · ' + h(gameLabel(g.gameNo)) : ''}${g.ourScore !== '' ? ` · ${g.ourScore}-${g.oppScore}` : ''}</small></div>
         </label>`).join('')}</div>
       <button class="btn primary block" data-action="do-import">Import games</button>`
       : `<p>No games found on that page. If this is a tournament or division page, open your team's page and copy that link instead.</p>`}
@@ -315,9 +323,9 @@ function renderImport() {
         <button class="btn primary" data-action="load-url">Load</button>
       </div>
       <details class="help"><summary>How do I find the link?</summary>
-        <ol><li>Open the tournament in Safari or the Tourney Machine site.</li>
-        <li>Tap your division, then your team.</li>
-        <li>Tap the Share button and choose <b>Copy</b>, then paste the link here.</li></ol>
+        <ol><li>Open the tournament on Tourney Machine (Safari or the SportsEngine Tourney app).</li>
+        <li>Tap the Share button and copy the link. A tournament, division or team link all work.</li>
+        <li>Paste it here and tap Load, then pick your division and team.</li></ol>
       </details>
     </div>
     ${body}
@@ -341,11 +349,7 @@ function renderImport() {
 }
 
 // Does a Tourney Machine team name look like the team being tracked?
-function isMyTeam(name) {
-  const t = store.activeTeam();
-  const n = x => (x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  return n(name).includes(n(t.club)) && (!t.gradYear || String(name).includes(t.gradYear));
-}
+function isMyTeam(name) { return store.teamMatches(name, store.activeTeam()); }
 // Returns the page's grad year if it differs from the tracked team's year.
 function yearMismatch(name) {
   const t = store.activeTeam();
@@ -354,30 +358,47 @@ function yearMismatch(name) {
 }
 
 async function loadUrl(url) {
-  url = (url || '').trim();
+  url = tm.normalizeUrl(url);
   if (!url) return;
-  if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
   if (!tm.isTourneyMachineUrl(url)) { importState = { url, error: 'That link is not on tourneymachine.com.' }; return renderImport(); }
   importState = { url, loading: true };
   renderImport();
   try {
-    const html = await tm.fetchPage(url);
-    handleHtml(html, url);
+    const page = await tm.fetchPage(url);
+    handleHtml(page.html, tm.normalizeUrl(page.url));
   } catch (e) {
     importState = { url, error: e.message };
   }
   renderImport();
 }
 
+// Tournament page → pick a division. Division page → pick your team.
+// Team page → preview its games.
 function handleHtml(html, url) {
-  const parsed = tm.parseSchedule(html, url);
-  if (parsed.games.length && (/IDTeam=/i.test(url) || !/IDDivision=/i.test(url) || parsed.games.length < 30)) {
-    importState = { url, parsed };
-    return;
-  }
+  const hasTeam = /[?&]IDTeam=[^&]/i.test(url);
+  const hasDiv = /[?&]IDDivision=[^&]/i.test(url);
+  if (hasTeam) { importState = { url, parsed: tm.parseSchedule(html, url) }; return; }
   const links = tm.parseLinks(html, url);
-  if (links.teams.length || links.divisions.length) importState = { url, links };
-  else importState = { url, parsed };
+  if (hasDiv && links.teams.length) { importState = { url, html, links: { ...links, divisions: [] } }; return; }
+  if (!hasDiv && links.divisions.length) { importState = { url, links: { ...links, teams: [] } }; return; }
+  const parsed = tm.parseSchedule(html, url);
+  // A page that lists teams but no games: pick a team.
+  if (!parsed.games.length && links.teams.length) { importState = { url, html, links: { ...links, divisions: [] } }; return; }
+  importState = { url, parsed };
+}
+
+// Picking a team from a division page: filter the page we already have.
+function pickTeam(x) {
+  const st = importState;
+  if (st && st.html) {
+    const parsed = tm.parseSchedule(st.html, x.url, { teamId: x.id });
+    if (parsed.games.length) {
+      if (!parsed.teamName) parsed.teamName = x.name;
+      importState = { url: x.url, parsed };
+      return renderImport();
+    }
+  }
+  loadUrl(x.url);
 }
 
 async function resync(i) {
@@ -385,7 +406,7 @@ async function resync(i) {
   if (!src) return;
   toast('Refreshing…');
   try {
-    const html = await tm.fetchPage(src.url);
+    const { html } = await tm.fetchPage(src.url);
     const parsed = tm.parseSchedule(html, src.url);
     if (src.tournament) parsed.tournament = src.tournament;
     parsed.games.forEach(g => (g.tournament = parsed.tournament));
@@ -462,7 +483,7 @@ function renderSettings() {
     </div>` : ''}
 
     <button class="btn danger block" data-action="reset">Erase all data</button>
-    <p class="muted small center">Lax Stats · v1.1</p>
+    <p class="muted small center">Lax Stats · v1.2</p>
   `;
 
   $('#proxy-url').addEventListener('change', e => store.update(st => (st.settings.proxyUrl = e.target.value.trim())));
@@ -786,7 +807,10 @@ document.addEventListener('click', async e => {
       }
       break;
     case 'load-url': loadUrl($('#tm-url').value); break;
-    case 'pick-link': loadUrl(el.dataset.url); break;
+    case 'pick-link':
+      if (el.dataset.kind === 'team') pickTeam({ id: el.dataset.id, name: el.dataset.name, url: el.dataset.url });
+      else loadUrl(el.dataset.url);
+      break;
     case 'parse-html': {
       const html = $('#tm-html').value;
       const url = $('#tm-url').value || 'https://tourneymachine.com/';

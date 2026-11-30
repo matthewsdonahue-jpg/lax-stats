@@ -52,6 +52,15 @@ export function splitTeamName(name) {
   return { club: (m[1] + ' ' + m[3]).trim(), gradYear: m[2] };
 }
 
+// Does a schedule's team name ("Mad Dog Utah 2032") look like our team
+// (club "Mad Dogs", year 2032)? Ignores plurals, case and extra words.
+const tokens = s => String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(w => w.replace(/s$/, ''));
+export function teamMatches(name, team) {
+  if (!team) return false;
+  const n = tokens(name), c = tokens(team.club);
+  return c.length > 0 && c.every(w => n.includes(w)) && (!team.gradYear || n.includes(team.gradYear));
+}
+
 const normClub = c => (c || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 // Find the team for club + grad year, creating it if needed. New teams copy

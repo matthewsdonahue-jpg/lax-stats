@@ -28,6 +28,8 @@ export default async function handler(req, res) {
     if (!ALLOWED.test(finalHost)) return res.status(502).send('Redirected off tourneymachine.com');
     const body = await upstream.text();
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('X-Final-Url', upstream.url);
+    res.setHeader('Access-Control-Expose-Headers', 'X-Final-Url');
     res.setHeader('Cache-Control', 's-maxage=120, stale-while-revalidate=600');
     return res.status(upstream.status).send(body);
   } catch (e) {
