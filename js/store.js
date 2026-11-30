@@ -204,7 +204,10 @@ const scoreOf = (st, side) => (st[side] && 'score' in st[side] ? st[side].score 
 export function score(g) {
   const st = state.stats[g.id] || {};
   const us = scoreOf(st, US), them = scoreOf(st, THEM);
-  if (us !== null || them !== null) return { us: us || 0, them: them || 0, live: true };
+  // A 0–0 that isn't live (e.g. after Reset game) means "not tracked yet".
+  if ((us !== null || them !== null) && ((us || 0) + (them || 0) > 0 || gameStatus(g) === 'live')) {
+    return { us: us || 0, them: them || 0, live: true };
+  }
   const n = v => (v === '' || v == null ? null : +v);
   return { us: n(g.ourScore), them: n(g.oppScore), live: false };
 }
@@ -264,12 +267,23 @@ export function gameStart(g) {
   return new Date(y, m - 1, d, Math.floor(mins / 60), mins % 60);
 }
 
+export const QUARTER_LIVE_HOURS = 3;
+
 export function gameStatus(g, now = Date.now()) {
   if (g.status === 'final') return 'final';
   const start = gameStart(g);
-  if (!start) return g.period ? 'live' : 'upcoming';
-  // Someone set the quarter: live even if the game started late or runs long.
-  if (g.period && now > start.getTime() - 3 * 3600000 && now < start.getTime() + 6 * 3600000) return 'live';
+  // Someone tapped a quarter in the last 3 hours: the game is on, whatever the
+  // schedule says (late start, moved game, long game, or a test run).
+  if (g.period) {
+    const log = g.periodLog || [];
+    const lastTap = log.length ? Date.parse(log[log.length - 1].at) : NaN;
+    if (!isNaN(lastTap) && now - lastTap < QUARTER_LIVE_HOURS * 3600000) return 'live';
+    if (!start) return 'live';
+    // Around game time, but only for a quarter tapped on game day (not one left over from testing).
+    const tappedNearStart = isNaN(lastTap) || lastTap > start.getTime() - 3 * 3600000;
+    if (tappedNearStart && now > start.getTime() - 3 * 3600000 && now < start.getTime() + 6 * 3600000) return 'live';
+  }
+  if (!start) return 'upcoming';
   if (!g.time) {                                  // date only: live all that day
     const day = new Date(now); day.setHours(0, 0, 0, 0);
     const t = start.getTime();
@@ -288,10 +302,33 @@ export const PERIODS = ['Q1', 'Q2', 'Q3', 'Q4', 'OT'];
 export function setPeriod(gameId, period) {
   update(s => {
     const g = s.games.find(x => x.id === gameId);
-    if (!g || g.period === period) return;
+    if (!g || currentPeriod(g) === period) return;
     g.period = period;
     g.periodLog = [...(g.periodLog || []), { period, at: new Date().toISOString() }];
     if (g.status === 'final') g.status = '';
+  });
+}
+
+// The quarter to show right now: the last one tapped, unless it's stale
+// (tapped more than 3 hours ago and not on game day, e.g. left over from a test).
+export function currentPeriod(g, now = Date.now()) {
+  if (!g.period) return '';
+  const log = g.periodLog || [];
+  const lastTap = log.length ? Date.parse(log[log.length - 1].at) : NaN;
+  if (isNaN(lastTap)) return g.period;
+  if (now - lastTap < QUARTER_LIVE_HOURS * 3600000) return g.period;
+  const start = gameStart(g);
+  if (start && lastTap > start.getTime() - 3 * 3600000) return g.period;   // tapped on game day
+  return '';
+}
+
+// Clear a game's stats, score and quarter (e.g. after a practice run).
+export function resetGame(gameId) {
+  update(s => {
+    const g = s.games.find(x => x.id === gameId);
+    if (!g) return;
+    s.stats[gameId] = {};
+    g.period = ''; g.periodLog = []; g.status = '';
   });
 }
 

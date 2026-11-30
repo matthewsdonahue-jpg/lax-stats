@@ -130,7 +130,8 @@ function statusBadge(g, r) {
   const st = store.gameStatus(g);
   if (st === 'live') {
     const sc = store.score(g);
-    return `<div class="gc-res live"><span class="dot"></span>LIVE${g.period ? ' ' + h(g.period) : ''}${sc.us != null && sc.them != null ? ` · ${sc.us}-${sc.them}` : ''}</div>`;
+    const q = store.currentPeriod(g);
+    return `<div class="gc-res live"><span class="dot"></span>LIVE${q ? ' ' + h(q) : ''}${sc.us != null && sc.them != null ? ` · ${sc.us}-${sc.them}` : ''}</div>`;
   }
   if (r && st !== 'upcoming') return `<div class="gc-res ${r.r}">${h(r.text)}</div>`;
   return '<div class="gc-chev">›</div>';
@@ -236,10 +237,10 @@ function renderGame(id) {
           </div>
         </div>`).join('<div class="sb-dash">:</div>')}
       <div class="periods" role="group" aria-label="Quarter">
-        ${store.PERIODS.map(q => `<button class="period ${g.period === q ? 'on' : ''}" data-action="period" data-p="${q}">${q}</button>`).join('')}
+        ${store.PERIODS.map(q => `<button class="period ${store.currentPeriod(g) === q ? 'on' : ''}" data-action="period" data-p="${q}">${q}</button>`).join('')}
       </div>
       <div class="sb-status">
-        ${{ live: `<span class="w-live"><span class="dot"></span>LIVE${g.period ? ' · ' + h(g.period) : ''}</span>`, final: '<span class="w-final">Final</span>', past: '<span class="w-final">Ended</span>', upcoming: `<span class="muted">Starts ${h(g.time || 'TBD')}</span>` }[store.gameStatus(g)]}
+        ${{ live: `<span class="w-live"><span class="dot"></span>LIVE${store.currentPeriod(g) ? ' · ' + h(store.currentPeriod(g)) : ''}</span>`, final: '<span class="w-final">Final</span>', past: '<span class="w-final">Ended</span>', upcoming: `<span class="muted">Starts ${h(g.time || 'TBD')}</span>` }[store.gameStatus(g)]}
         <button class="btn small ghost" data-action="toggle-final">${g.status === 'final' ? 'Reopen game' : 'Mark final'}</button>
       </div>
     </div>
@@ -543,7 +544,7 @@ function renderSettings() {
     </div>` : ''}
 
     <button class="btn danger block" data-action="reset">Erase all data</button>
-    <p class="muted small center">Lax Stats · v1.7</p>
+    <p class="muted small center">Lax Stats · v1.8</p>
   `;
 
   const dn = $('#device-name');
@@ -694,8 +695,18 @@ function editGameDialog(game) {
         ${['', 'Home', 'Away'].map(o => `<option ${g.homeAway === o ? 'selected' : ''} value="${o}">${o || '—'}</option>`).join('')}</select></label>
       <label class="field"><span>Game #</span><input name="gameNo" class="input" value="${h(g.gameNo)}"></label>
     </div>
-    ${game ? '<button class="btn danger block" data-dlg="delete">Delete game</button>' : ''}
+    ${game ? `<button class="btn block reset-btn" data-dlg="reset">Reset game (clear stats, score and quarter)</button>
+      <button class="btn danger block" data-dlg="delete">Delete game</button>` : ''}
   `, (data, btn) => {
+    if (btn && btn.dataset.dlg === 'reset') {
+      const shared = sync.isShared(game.teamId);
+      if (confirm(`Clear all stats, the score and the quarter for this game${shared ? ' for every parent on the team' : ''}? The game stays on the schedule.`)) {
+        store.resetGame(game.id);
+        toast('Game reset');
+        render();
+      }
+      return;
+    }
     if (btn && btn.dataset.dlg === 'delete') {
       if (confirm('Delete this game and its stats?')) {
         store.update(s => { s.games = s.games.filter(x => x.id !== game.id); delete s.stats[game.id]; });
@@ -972,7 +983,7 @@ document.addEventListener('click', async e => {
     }
     case 'period': {
       const g = s.games.find(x => x.id === gameId);
-      if (!g || g.period === el.dataset.p) break;
+      if (!g || store.currentPeriod(g) === el.dataset.p) break;
       store.setPeriod(gameId, el.dataset.p);
       toast(el.dataset.p === 'OT' ? 'Overtime' : 'Quarter ' + el.dataset.p.slice(1));
       render();

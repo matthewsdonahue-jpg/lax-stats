@@ -3,7 +3,7 @@
 
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { resolveTheme, applyTheme } from './themes.js';
-import { gameStatus, timeToMinutes, periodAt } from './store.js';
+import { gameStatus, timeToMinutes, periodAt, currentPeriod } from './store.js';
 
 const KEY = 'laxstats.watch';
 const REFRESH_MS = 10000;
@@ -75,14 +75,15 @@ function fmtDay(dateStr, opts = { weekday: 'long', month: 'short', day: 'numeric
 const isToday = dateStr => { const n = new Date(); return dateStr === `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; };
 
 // Score and goal list for one game from the taps.
-function gameView(g, events, players) {
+function gameView(g, events, players, st) {
   const ev = events.filter(e => e.gameId === g.id);
   const scoreEv = ev.filter(e => e.stat === 'score');
   let us = null, them = null;
   if (scoreEv.length) {
     us = 0; them = 0;
     scoreEv.forEach(e => { if (e.playerId === '_us') us = Math.max(0, us + e.delta); else if (e.playerId === '_them') them = Math.max(0, them + e.delta); });
-  } else {
+  }
+  if (!scoreEv.length || (us + them === 0 && st !== 'live')) {   // 0–0 that isn't live: not tracked yet
     const n = v => (v === '' || v == null ? null : +v);
     us = n(g.ourScore); them = n(g.oppScore);
   }
@@ -126,15 +127,18 @@ function draw() {
   const games = (data.games || []).map(x => ({ ...x.data, id: x.id }))
     .sort((a, b) => (a.date || '').localeCompare(b.date || '') || timeToMinutes(a.time) - timeToMinutes(b.time));
   const now = Date.now();
-  const withStatus = games.map(g => ({ g, st: gameStatus(g, now), v: gameView(g, events, players) }));
-  const today = withStatus.filter(x => isToday(x.g.date));
-  const upcoming = withStatus.filter(x => !isToday(x.g.date) && x.st === 'upcoming');
-  const earlier = withStatus.filter(x => !isToday(x.g.date) && x.st !== 'upcoming').reverse().slice(0, 12);
+  const withStatus = games.map(g => { const st = gameStatus(g, now); return { g, st, v: gameView(g, events, players, st) }; });
+  // Live games always go on top, even if they aren't scheduled for today.
   const live = withStatus.filter(x => x.st === 'live');
+  const rest = withStatus.filter(x => x.st !== 'live');
+  const today = rest.filter(x => isToday(x.g.date));
+  const upcoming = rest.filter(x => !isToday(x.g.date) && x.st === 'upcoming');
+  const earlier = rest.filter(x => !isToday(x.g.date) && x.st !== 'upcoming').reverse().slice(0, 12);
 
   const big = ({ g, st, v }) => {
     const hasScore = v.us != null && v.them != null;
-    const badge = st === 'live' ? `<span class="w-live"><span class="dot"></span>LIVE${g.period ? ' · ' + h(g.period === 'OT' ? 'Overtime' : g.period) : ''}</span>`
+    const q = currentPeriod(g);
+    const badge = st === 'live' ? `<span class="w-live"><span class="dot"></span>LIVE${q ? ' · ' + h(q === 'OT' ? 'Overtime' : q) : ''}</span>`
       : (st === 'final' || st === 'past') ? '<span class="w-final">Final</span>'
       : `<span class="w-time">${h(g.time || 'Time TBD')}</span>`;
     const win = hasScore && (st === 'final' || st === 'past') ? (v.us > v.them ? 'W' : v.us < v.them ? 'L' : 'T') : '';
@@ -157,10 +161,11 @@ function draw() {
   };
 
   viewEl.innerHTML = `
-    ${live.length ? `<div class="w-banner"><span class="dot"></span>${live.length === 1 ? `Game in progress${live[0].g.period ? ' · ' + h(live[0].g.period === 'OT' ? 'Overtime' : 'Quarter ' + live[0].g.period.slice(1)) : ''}` : live.length + ' games in progress'}</div>` : ''}
+    ${live.length ? `<div class="w-banner"><span class="dot"></span>${live.length === 1 ? `Game in progress${currentPeriod(live[0].g) ? ' · ' + h(currentPeriod(live[0].g) === 'OT' ? 'Overtime' : 'Quarter ' + currentPeriod(live[0].g).slice(1)) : ''}` : live.length + ' games in progress'}</div>` : ''}
+    ${live.length ? `<h3 class="group-t">Live now</h3>${live.map(big).join('')}` : ''}
     ${today.length ? `<h3 class="group-t">Today · ${h(fmtDay(today[0].g.date))}</h3>${today.map(big).join('')}` : ''}
-    ${!today.length && upcoming.length ? `<h3 class="group-t">Next game</h3>${big(upcoming[0])}` : ''}
-    ${upcoming.length > (today.length ? 0 : 1) ? `<h3 class="group-t">Coming up</h3><div class="card list">${upcoming.slice(today.length ? 0 : 1, 12).map(small).join('')}</div>` : ''}
+    ${!today.length && !live.length && upcoming.length ? `<h3 class="group-t">Next game</h3>${big(upcoming[0])}` : ''}
+    ${upcoming.length > (today.length || live.length ? 0 : 1) ? `<h3 class="group-t">Coming up</h3><div class="card list">${upcoming.slice(today.length || live.length ? 0 : 1, 12).map(small).join('')}</div>` : ''}
     ${earlier.length ? `<h3 class="group-t">Earlier results</h3><div class="card list">${earlier.map(small).join('')}</div>` : ''}
     ${!games.length ? '<div class="empty"><p>No games on the schedule yet.</p></div>' : ''}
     <p class="w-foot ${error ? 'err' : ''}">${h(error || (updated ? `Updated ${updated.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })} · refreshes automatically` : 'Refreshing…'))}</p>

@@ -349,3 +349,6 @@ body.watch-mode .brand { pointer-events: none; }
 .period.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .w-top > span:first-child { white-space: nowrap; flex: none; }
 .w-meta { min-width: 0; }
+
+.reset-btn { margin-top: 18px; }
+.reset-btn + .btn.danger { margin-top: 10px; }
