@@ -55,16 +55,17 @@ const isStandalone = () => window.matchMedia('(display-mode: standalone)').match
 // ---------------------------------------------------------------------------
 // theme + header
 function refreshChrome() {
-  const s = store.get();
-  const theme = resolveTheme(s.settings);
+  const team = store.activeTeam();
+  const theme = resolveTheme(team);
   applyTheme(theme);
-  const logo = s.settings.logo
-    ? `<img src="${h(s.settings.logo)}" alt="">`
+  const logo = team.logo
+    ? `<img src="${h(team.logo)}" alt="">`
     : `<span>${h(theme.mascot || 'LAX')}</span>`;
-  $('#brand').innerHTML = `<div class="badge">${logo}</div><div class="brand-text"><div class="team">${h(s.settings.teamName || theme.teamName)}</div><div class="sub">Lacrosse Stats</div></div>`;
+  const name = store.teamName(team) || 'My Team';
+  $('#brand').innerHTML = `<div class="badge">${logo}</div><div class="brand-text"><div class="team">${h(name)}</div><div class="sub">Lacrosse Stats</div></div>`;
   const p = store.activePlayer();
-  $('#player-chip').innerHTML = `${p.number ? `<b>#${h(p.number)}</b> ` : ''}${h(p.name)}`;
-  document.title = (s.settings.teamName || 'Lax') + ' Stats';
+  $('#player-chip').innerHTML = `${p.number ? `<b>#${h(p.number)}</b> ` : ''}${h(p.name || 'Choose player')}<span class="caret">▾</span>`;
+  document.title = name + ' Stats';
 }
 
 // ---------------------------------------------------------------------------
@@ -157,6 +158,7 @@ function renderGame(id) {
   const p = store.activePlayer();
   const line = store.statLine(g.id, p.id);
   const stats = store.enabledStats();
+  const mates = s.players.filter(pl => pl.teamId === p.teamId);
   const fo = (line.fow || 0) + (line.fol || 0);
   requestWake();
 
@@ -173,7 +175,7 @@ function renderGame(id) {
     <div class="scoreboard">
       ${['ourScore', 'oppScore'].map((k, i) => `
         <div class="sb-side">
-          <div class="sb-name">${i === 0 ? h(s.settings.teamName || 'Us') : h(g.opponent || 'Them')}</div>
+          <div class="sb-name">${i === 0 ? h(store.teamName(store.activeTeam()) || 'Us') : h(g.opponent || 'Them')}</div>
           <div class="sb-row">
             <button class="sb-btn" data-action="score" data-k="${k}" data-d="-1" aria-label="minus">−</button>
             <div class="sb-num">${g[k] === '' || g[k] == null ? '–' : g[k]}</div>
@@ -182,7 +184,7 @@ function renderGame(id) {
         </div>`).join('<div class="sb-dash">:</div>')}
     </div>
 
-    ${s.players.length > 1 ? `<div class="chips">${s.players.map(pl =>
+    ${mates.length > 1 ? `<div class="chips">${mates.map(pl =>
       `<button class="chip ${pl.id === p.id ? 'on' : ''}" data-action="pick-player" data-id="${pl.id}">${pl.number ? '#' + h(pl.number) + ' ' : ''}${h(pl.name)}</button>`).join('')}</div>` : ''}
 
     <div class="counters">
@@ -230,7 +232,7 @@ function renderStats() {
 
   view.innerHTML = `
     <div class="row-between">
-      <h2 class="h">${h(p.name)}</h2>
+      <div><h2 class="h tight">${h(store.playerLabel(p))}</h2><div class="muted small">${h(store.teamName(store.activeTeam()))}${p.position ? ' · ' + h(p.position) : ''}</div></div>
       <select id="t-filter" class="select">
         <option value="">All games</option>
         ${tournaments.map(tn => `<option ${tn === statsTournament ? 'selected' : ''}>${h(tn)}</option>`).join('')}
@@ -276,18 +278,23 @@ function renderImport() {
       <p class="muted">Check that the link is a Tourney Machine page. Or add games by hand from the Games tab.</p></div>`;
   } else if (st.links) {
     const q = (st.q || '').toLowerCase();
-    const items = (st.links.teams.length ? st.links.teams : st.links.divisions).filter(x => !q || x.name.toLowerCase().includes(q));
+    const mine = x => x.kind === 'team' && isMyTeam(x.name);
+    const items = (st.links.teams.length ? st.links.teams : st.links.divisions)
+      .filter(x => !q || x.name.toLowerCase().includes(q))
+      .sort((a, b) => mine(b) - mine(a));
     body = `<div class="card">
       <b>${h(st.links.tournament || 'Tournament')}</b>
       <p class="muted">${st.links.teams.length ? 'Pick your team:' : 'Pick your division:'}</p>
-      <input id="link-q" class="input" placeholder="Search (e.g. Mad Dogs)" value="${h(st.q || '')}">
-      <div class="pick-list">${items.slice(0, 200).map(x => `<button class="pick" data-action="pick-link" data-url="${h(x.url)}">${h(x.name)}<span>›</span></button>`).join('') || '<p class="muted">No matches.</p>'}</div>
+      <input id="link-q" class="input" placeholder="Search (e.g. ${h(store.teamName(store.activeTeam()))})" value="${h(st.q || '')}">
+      <div class="pick-list">${items.slice(0, 200).map(x => `<button class="pick" data-action="pick-link" data-url="${h(x.url)}"><span>${h(x.name)}${mine(x) ? '<small class="mine">Your team</small>' : ''}</span><span>›</span></button>`).join('') || '<p class="muted">No matches.</p>'}</div>
     </div>`;
   } else if (st.parsed) {
     const pr = st.parsed;
     body = `<div class="card">
       <label class="field"><span>Tournament</span><input id="imp-t" class="input" value="${h(pr.tournament)}"></label>
-      ${pr.teamName ? `<p class="muted">Team: <b>${h(pr.teamName)}</b>${pr.division ? ' · ' + h(pr.division) : ''}</p>` : ''}
+      ${pr.teamName ? `<p class="muted">Tourney Machine team: <b>${h(pr.teamName)}</b>${pr.division ? ' · ' + h(pr.division) : ''}</p>` : ''}
+      <p class="muted">Games will be added to <b>${h(store.teamName(store.activeTeam()))}</b>.</p>
+      ${yearMismatch(pr.teamName) ? `<p class="warn">This page looks like a ${h(yearMismatch(pr.teamName))} team, but you're tracking ${h(store.teamName(store.activeTeam()))}. Switch players first if that's a different team.</p>` : ''}
       ${pr.games.length ? `<p class="muted">${pr.games.length} game${pr.games.length === 1 ? '' : 's'} found. Uncheck any you don't want.</p>
       <div class="preview">${pr.games.map((g, i) => `
         <label class="pv"><input type="checkbox" data-i="${i}" checked>
@@ -316,7 +323,7 @@ function renderImport() {
     ${body}
     ${s.settings.sources.length ? `<h3 class="group-t">Saved schedules</h3>
       ${s.settings.sources.map((src, i) => `<div class="card src">
-        <div><b>${h(src.tournament || 'Schedule')}</b><small>${h(src.teamName || '')} · updated ${h(new Date(src.lastSync).toLocaleString())}</small></div>
+        <div><b>${h(src.tournament || 'Schedule')}</b><small>${h(store.teamName(store.get().teams.find(t => t.id === src.teamId)) || src.teamName || '')} · updated ${h(new Date(src.lastSync).toLocaleString())}</small></div>
         <button class="icon-btn" data-action="resync" data-i="${i}" aria-label="Refresh">${ICONS.refresh}</button>
       </div>`).join('')}
       <p class="muted small">Refreshing updates times, fields and scores. Your stats are never changed.</p>` : ''}
@@ -331,6 +338,19 @@ function renderImport() {
     importState.q = e.target.value; const pos = e.target.selectionStart;
     renderImport(); const nq = $('#link-q'); nq.focus(); nq.setSelectionRange(pos, pos);
   });
+}
+
+// Does a Tourney Machine team name look like the team being tracked?
+function isMyTeam(name) {
+  const t = store.activeTeam();
+  const n = x => (x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  return n(name).includes(n(t.club)) && (!t.gradYear || String(name).includes(t.gradYear));
+}
+// Returns the page's grad year if it differs from the tracked team's year.
+function yearMismatch(name) {
+  const t = store.activeTeam();
+  const m = /\b(20\d{2})\b/.exec(name || '');
+  return m && t.gradYear && m[1] !== t.gradYear ? m[1] : '';
 }
 
 async function loadUrl(url) {
@@ -369,7 +389,7 @@ async function resync(i) {
     const parsed = tm.parseSchedule(html, src.url);
     if (src.tournament) parsed.tournament = src.tournament;
     parsed.games.forEach(g => (g.tournament = parsed.tournament));
-    const { added, updated } = tm.mergeGames(parsed, src.url);
+    const { added, updated } = tm.mergeGames(parsed, src.url, src.teamId || store.activeTeam().id);
     toast(`${added} new, ${updated} updated`);
   } catch (e) { toast('Refresh failed: ' + e.message); }
   render();
@@ -379,7 +399,8 @@ async function resync(i) {
 // SETTINGS
 function renderSettings() {
   const s = store.get();
-  const theme = resolveTheme(s.settings);
+  const team = store.activeTeam();
+  const theme = resolveTheme(team);
   const c = theme.colors;
   view.innerHTML = `
     <h2 class="h">Settings</h2>
@@ -387,30 +408,30 @@ function renderSettings() {
     <h3 class="group-t">Players</h3>
     <div class="card list">
       ${s.players.map(p => `<div class="li">
-        <button class="radio ${p.id === s.activePlayerId ? 'on' : ''}" data-action="pick-player" data-id="${p.id}" aria-label="Make active"></button>
-        <div class="li-main"><b>${h(p.name)}</b><small>${[p.number && '#' + p.number, p.position].filter(Boolean).map(h).join(' · ') || 'Tap edit to add number and position'}</small></div>
+        <button class="radio ${p.id === s.activePlayerId ? 'on' : ''}" data-action="pick-player" data-id="${p.id}" aria-label="Track this player"></button>
+        <div class="li-main"><b>${h(store.playerLabel(p))}</b><small>${h(store.teamName(store.teamOf(p)))}${p.position ? ' · ' + h(p.position) : ''}</small></div>
         <button class="icon-btn" data-action="edit-player" data-id="${p.id}" aria-label="Edit">${ICONS.edit}</button>
       </div>`).join('')}
       <button class="btn small" data-action="add-player">${ICONS.plus} Add player</button>
     </div>
 
-    <h3 class="group-t">Team & theme</h3>
+    <h3 class="group-t">${h(team.club || 'Team')} colors</h3>
     <div class="card">
-      <label class="field"><span>Team name</span><input id="team-name" class="input" value="${h(s.settings.teamName)}"></label>
+      <p class="muted small">Used for every ${h(team.club || 'club')} team. To change a player's club or grad year, edit the player above.</p>
       <div class="themes">
-        ${THEMES.map(t => `<button class="theme ${s.settings.themeId === t.id ? 'on' : ''}" data-action="theme" data-id="${t.id}">
+        ${THEMES.map(t => `<button class="theme ${team.themeId === t.id ? 'on' : ''}" data-action="theme" data-id="${t.id}">
           <span class="sw" style="background:${t.colors.primary};color:${t.colors.accent};border-color:${t.colors.accent}">${h(t.mascot)}</span>${h(t.name)}</button>`).join('')}
-        <button class="theme ${s.settings.themeId === 'custom' ? 'on' : ''}" data-action="theme" data-id="custom">
+        <button class="theme ${team.themeId === 'custom' ? 'on' : ''}" data-action="theme" data-id="custom">
           <span class="sw custom">✎</span>Custom</button>
       </div>
-      ${s.settings.themeId === 'custom' ? `<div class="color-grid">
+      ${team.themeId === 'custom' ? `<div class="color-grid">
         ${[['primary', 'Header'], ['accent', 'Accent'], ['bg', 'Background'], ['surface', 'Cards'], ['text', 'Text']].map(([k, l]) =>
           `<label><input type="color" data-color="${k}" value="${h(c[k])}"><span>${l}</span></label>`).join('')}
       </div>` : ''}
       <div class="logo-row">
-        <div class="badge big">${s.settings.logo ? `<img src="${h(s.settings.logo)}" alt="">` : `<span>${h(theme.mascot)}</span>`}</div>
+        <div class="badge big">${team.logo ? `<img src="${h(team.logo)}" alt="">` : `<span>${h(theme.mascot)}</span>`}</div>
         <label class="btn small">Upload logo<input id="logo-file" type="file" accept="image/*" hidden></label>
-        ${s.settings.logo ? '<button class="btn small" data-action="clear-logo">Remove</button>' : ''}
+        ${team.logo ? '<button class="btn small" data-action="clear-logo">Remove</button>' : ''}
       </div>
     </div>
 
@@ -441,10 +462,9 @@ function renderSettings() {
     </div>` : ''}
 
     <button class="btn danger block" data-action="reset">Erase all data</button>
-    <p class="muted small center">Lax Stats · v1.0</p>
+    <p class="muted small center">Lax Stats · v1.1</p>
   `;
 
-  $('#team-name').addEventListener('change', e => { store.update(st => (st.settings.teamName = e.target.value.trim())); refreshChrome(); });
   $('#proxy-url').addEventListener('change', e => store.update(st => (st.settings.proxyUrl = e.target.value.trim())));
   view.querySelectorAll('[data-stat]').forEach(cb => cb.addEventListener('change', () => {
     store.update(st => {
@@ -455,20 +475,22 @@ function renderSettings() {
   }));
   view.querySelectorAll('[data-color]').forEach(inp => inp.addEventListener('input', () => {
     store.update(st => {
-      st.settings.customTheme ??= { colors: {} };
-      st.settings.customTheme.colors[inp.dataset.color] = inp.value;
-      const col = st.settings.customTheme.colors;
+      const t = store.activeTeam();
+      t.customTheme ??= { colors: {} };
+      t.customTheme.colors[inp.dataset.color] = inp.value;
+      const col = t.customTheme.colors;
       // keep text readable on header/buttons
       if (inp.dataset.color === 'accent') col.onAccent = readable(inp.value);
       if (inp.dataset.color === 'primary') col.onPrimary = col.accent || readable(inp.value);
       if (inp.dataset.color === 'surface') { col.surface2 = shade(inp.value, 0.06); col.border = shade(inp.value, 0.14); }
+      clubTeams(st, t).forEach(x => (x.customTheme = JSON.parse(JSON.stringify(t.customTheme))));
     });
     refreshChrome();
   }));
   $('#logo-file').addEventListener('change', async e => {
     const f = e.target.files[0]; if (!f) return;
     const data = await resizeImage(f, 256);
-    store.update(st => (st.settings.logo = data));
+    store.update(st => clubTeams(st, store.activeTeam()).forEach(t => (t.logo = data)));
     render();
   });
   $('#restore-file').addEventListener('change', async e => {
@@ -479,6 +501,12 @@ function renderSettings() {
       if (confirm('Replace everything on this device with this backup?')) { store.replaceAll(data); toast('Backup restored'); render(); }
     } catch (err) { alert('Could not restore: ' + err.message); }
   });
+}
+
+// All teams in the same club share colors and logo.
+function clubTeams(s, team) {
+  const n = x => (x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  return s.teams.filter(t => n(t.club) === n(team.club));
 }
 
 function readable(hex) {
@@ -510,10 +538,10 @@ function resizeImage(file, max) {
 
 // ---------------------------------------------------------------------------
 // dialogs
-function openDialog(html, onSubmit) {
+function openDialog(html, onSubmit, { okLabel = 'Save', hideCancel = false } = {}) {
   const dlg = $('#dialog');
   dlg.innerHTML = `<form method="dialog" class="sheet">${html}
-    <div class="sheet-btns"><button value="cancel" class="btn" formnovalidate>Cancel</button><button value="ok" class="btn primary">Save</button></div></form>`;
+    <div class="sheet-btns ${hideCancel ? 'one' : ''}">${hideCancel ? '' : '<button value="cancel" class="btn" formnovalidate>Cancel</button>'}<button value="ok" class="btn primary">${h(okLabel)}</button></div></form>`;
   const form = dlg.querySelector('form');
   form.addEventListener('submit', e => {
     const v = e.submitter && e.submitter.value;
@@ -527,7 +555,9 @@ function openDialog(html, onSubmit) {
     const b = e.target.closest('[data-dlg]');
     if (b) { e.preventDefault(); onSubmit(null, b); dlg.close(); }
   });
+  dlg.dataset.locked = hideCancel ? '1' : '';
   dlg.showModal();
+  return form;
 }
 
 function editGameDialog(game) {
@@ -570,37 +600,107 @@ function editGameDialog(game) {
   });
 }
 
-function editPlayerDialog(player) {
-  const p = player || { name: '', number: '', position: '' };
-  openDialog(`
-    <h3>${player ? 'Edit player' : 'New player'}</h3>
-    <label class="field"><span>Name</span><input name="name" class="input" required value="${h(p.name)}"></label>
+// Add/edit a player, and choose their team (club + graduation year).
+function editPlayerDialog(player, { welcome = false } = {}) {
+  const s = store.get();
+  const p = player || { name: '', number: '', position: '', teamId: store.activeTeam().id };
+  const team = store.teamOf(p);
+  const clubs = [...new Set([...THEMES.filter(t => t.club).map(t => t.club), ...s.teams.map(t => t.club)].filter(Boolean))];
+  const years = store.gradYears();
+  if (team.gradYear && !years.includes(team.gradYear)) years.unshift(team.gradYear);
+  const theme = resolveTheme(team);
+
+  const form = openDialog(`
+    ${welcome ? `<div class="welcome">
+        <div class="badge big">${team.logo ? `<img src="${h(team.logo)}" alt="">` : `<span>${h(theme.mascot)}</span>`}</div>
+        <h3>Who are you tracking?</h3>
+        <p class="muted small">Pick the player and their team. You can change this or add more players later.</p>
+      </div>` : `<h3>${player ? 'Edit player' : 'Add player'}</h3>`}
+    <label class="field"><span>Player name</span><input name="name" class="input" required autocomplete="off" placeholder="e.g. Jack Smith" value="${h(p.name)}"></label>
     <div class="two">
       <label class="field"><span>Jersey #</span><input name="number" class="input" inputmode="numeric" value="${h(p.number)}"></label>
       <label class="field"><span>Position</span><select name="position" class="input">
         ${['', 'Attack', 'Midfield', 'FOGO', 'LSM', 'Defense', 'Goalie'].map(o => `<option ${p.position === o ? 'selected' : ''} value="${o}">${o || '—'}</option>`).join('')}
       </select></label>
     </div>
-    ${player && store.get().players.length > 1 ? '<button class="btn danger block" data-dlg="delete">Remove player</button>' : ''}
+    <div class="two">
+      <label class="field"><span>Club</span><select name="club" class="input">
+        ${clubs.map(c => `<option ${c === team.club ? 'selected' : ''}>${h(c)}</option>`).join('')}
+        <option value="__other">Other…</option>
+      </select></label>
+      <label class="field"><span>Grad year</span><select name="gradYear" class="input" required>
+        <option value="">Choose…</option>
+        ${years.map(y => `<option ${y === team.gradYear ? 'selected' : ''}>${y}</option>`).join('')}
+      </select></label>
+    </div>
+    <label class="field" id="club-other" hidden><span>Club name</span><input name="clubOther" class="input" placeholder="e.g. Wasatch Elite"></label>
+    <div class="team-preview">Team: <b id="team-preview"></b></div>
+    ${player && s.players.length > 1 ? '<button class="btn danger block" data-dlg="delete">Remove player</button>' : ''}
   `, (data, btn) => {
     if (btn && btn.dataset.dlg === 'delete') {
       if (confirm(`Remove ${player.name} and all of their stats?`)) {
-        store.update(s => {
-          s.players = s.players.filter(x => x.id !== player.id);
-          Object.values(s.stats).forEach(g => delete g[player.id]);
-          if (s.activePlayerId === player.id) s.activePlayerId = s.players[0].id;
+        store.update(st => {
+          st.players = st.players.filter(x => x.id !== player.id);
+          Object.values(st.stats).forEach(g => delete g[player.id]);
+          if (st.activePlayerId === player.id) st.activePlayerId = st.players[0].id;
+          store.pruneTeams(st);
         });
         render();
       }
       return;
     }
-    const fields = { name: data.name.trim(), number: data.number.trim(), position: data.position };
-    store.update(s => {
-      if (player) Object.assign(player, fields);
-      else { const np = { id: store.uid(), ...fields }; s.players.push(np); s.activePlayerId = np.id; }
+    const club = data.club === '__other' ? data.clubOther.trim() : data.club;
+    store.update(st => {
+      const oldTeamId = p.teamId;
+      const t = store.findOrCreateTeam(st, club, data.gradYear);
+      const fields = { name: data.name.trim(), number: data.number.trim(), position: data.position, teamId: t.id };
+      if (player) {
+        Object.assign(player, fields);
+        // Fixing a player's club/year: if nobody else is on the old team, its games move too.
+        if (oldTeamId !== t.id && !st.players.some(x => x.teamId === oldTeamId)) {
+          st.games.forEach(g => { if (g.teamId === oldTeamId) g.teamId = t.id; });
+          st.settings.sources.forEach(x => { if (x.teamId === oldTeamId) x.teamId = t.id; });
+        }
+      } else {
+        const np = { id: store.uid(), ...fields };
+        st.players.push(np);
+        st.activePlayerId = np.id;
+      }
+      st.settings.setupDone = true;
+      store.pruneTeams(st);
     });
     render();
-  });
+  }, { okLabel: welcome ? "Let's go" : 'Save', hideCancel: welcome });
+
+  const preview = () => {
+    const other = form.club.value === '__other';
+    form.querySelector('#club-other').hidden = !other;
+    form.clubOther.required = other;
+    const club = other ? form.clubOther.value.trim() : form.club.value;
+    $('#team-preview').textContent = [club || 'Club', form.gradYear.value || '(grad year)'].join(' ');
+  };
+  ['change', 'input'].forEach(ev => form.addEventListener(ev, preview));
+  preview();
+}
+
+// Sheet for switching which player is being tracked.
+function openSwitcher() {
+  const s = store.get();
+  const dlg = $('#dialog');
+  dlg.innerHTML = `<div class="sheet">
+    <h3>Who are you tracking?</h3>
+    <div class="pick-list">${s.players.map(p => `
+      <button class="pick ${p.id === s.activePlayerId ? 'on' : ''}" data-action="switch-to" data-id="${p.id}">
+        <span><b>${h(store.playerLabel(p))}</b><small>${h(store.teamName(store.teamOf(p)))}${p.position ? ' · ' + h(p.position) : ''}</small></span>
+        <span>${p.id === s.activePlayerId ? '✓' : '›'}</span>
+      </button>`).join('')}</div>
+    <div class="sheet-btns">
+      <button class="btn" data-action="switch-edit">${ICONS.edit} Edit</button>
+      <button class="btn primary" data-action="switch-add">${ICONS.plus} Add player</button>
+    </div>
+  </div>`;
+  dlg.dataset.locked = '';
+  dlg.showModal();
 }
 
 // ---------------------------------------------------------------------------
@@ -647,28 +747,29 @@ document.addEventListener('click', async e => {
       break;
     }
     case 'pick-player': store.update(st => (st.activePlayerId = el.dataset.id)); render(); break;
-    case 'switch-player': {
-      if (s.players.length < 2) { location.hash = '#/settings'; break; }
-      const i = s.players.findIndex(p => p.id === s.activePlayerId);
-      store.update(st => (st.activePlayerId = st.players[(i + 1) % st.players.length].id));
-      toast('Tracking ' + store.activePlayer().name);
+    case 'switch-player': openSwitcher(); break;
+    case 'switch-to':
+      $('#dialog').close();
+      store.update(st => (st.activePlayerId = el.dataset.id));
+      toast('Tracking ' + store.playerLabel(store.activePlayer()));
+      if (location.hash.startsWith('#/game/')) location.hash = '#/games';
       render();
       break;
-    }
+    case 'switch-edit': $('#dialog').close(); editPlayerDialog(store.activePlayer()); break;
+    case 'switch-add': $('#dialog').close(); editPlayerDialog(null); break;
     case 'add-player': editPlayerDialog(null); break;
     case 'edit-player': editPlayerDialog(s.players.find(p => p.id === el.dataset.id)); break;
     case 'theme': {
       const id = el.dataset.id;
       store.update(st => {
-        if (id === 'custom' && !st.settings.customTheme) st.settings.customTheme = { colors: { ...resolveTheme(st.settings).colors } };
-        st.settings.themeId = id;
-        const t = THEMES.find(x => x.id === id);
-        if (t && (!st.settings.teamName || THEMES.some(x => x.teamName === st.settings.teamName))) st.settings.teamName = t.teamName;
+        const t = store.activeTeam();
+        const custom = id === 'custom' && !t.customTheme ? { colors: { ...resolveTheme(t).colors } } : t.customTheme;
+        clubTeams(st, t).forEach(x => { x.themeId = id; x.customTheme = custom ? JSON.parse(JSON.stringify(custom)) : null; });
       });
       render();
       break;
     }
-    case 'clear-logo': store.update(st => (st.settings.logo = null)); render(); break;
+    case 'clear-logo': store.update(st => clubTeams(st, store.activeTeam()).forEach(t => (t.logo = null))); render(); break;
     case 'export':
       try { await exportExcel({ tournament: location.hash.includes('stats') ? statsTournament : '' }); }
       catch (err) { alert('Export failed: ' + err.message); }
@@ -681,6 +782,7 @@ document.addEventListener('click', async e => {
     case 'reset':
       if (confirm('Erase all players, games and stats on this device? This cannot be undone.') && confirm('Are you sure?')) {
         store.resetAll(); location.hash = '#/games'; render();
+        editPlayerDialog(store.activePlayer(), { welcome: true });
       }
       break;
     case 'load-url': loadUrl($('#tm-url').value); break;
@@ -696,7 +798,7 @@ document.addEventListener('click', async e => {
       const tname = $('#imp-t').value.trim() || pr.tournament;
       const keep = [...view.querySelectorAll('.preview input[type=checkbox]')].filter(c => c.checked).map(c => pr.games[+c.dataset.i]);
       keep.forEach(g => (g.tournament = tname));
-      const { added, updated } = tm.mergeGames({ ...pr, tournament: tname, games: keep }, importState.url);
+      const { added, updated } = tm.mergeGames({ ...pr, tournament: tname, games: keep }, importState.url, store.activeTeam().id);
       importState = null;
       toast(`Imported ${added} game${added === 1 ? '' : 's'}${updated ? `, updated ${updated}` : ''}`);
       gamesFilter = 'upcoming';
@@ -720,6 +822,10 @@ document.querySelector('.tabbar').innerHTML = [
 ].map(([k, l]) => `<a href="#/${k}" data-tab="${k}">${ICONS[k]}<span>${l}</span></a>`).join('');
 
 render();
+
+$('#dialog').addEventListener('click', e => { if (e.target.id === 'dialog' && !e.target.dataset.locked) e.target.close(); });
+$('#dialog').addEventListener('cancel', e => { if (e.target.dataset.locked) e.preventDefault(); });
+if (!store.get().settings.setupDone) editPlayerDialog(store.activePlayer(), { welcome: true });
 
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {

@@ -2,13 +2,16 @@
 // Shape:
 // {
 //   version: 1,
-//   players:  [{ id, name, number, position }],
+//   teams:    [{ id, club, gradYear, themeId, customTheme, logo }],   // shown as "Mad Dogs 2032"
+//   players:  [{ id, name, number, position, teamId }],
 //   activePlayerId,
-//   games:    [{ id, date:'YYYY-MM-DD', time:'h:mm AM', opponent, location, tournament,
+//   games:    [{ id, teamId, date:'YYYY-MM-DD', time:'h:mm AM', opponent, location, tournament,
 //                division, gameNo, homeAway, ourScore, oppScore, notes, source, sourceKey }],
 //   stats:    { [gameId]: { [playerId]: { goals: 0, assists: 0, ... } } },
-//   settings: { themeId, customTheme, teamName, logo, enabledStats:[], proxyUrl, sources:[] }
+//   settings: { setupDone, enabledStats:[], proxyUrl, sources:[{url, teamId, ...}] }
 // }
+
+import { THEMES } from './themes.js';
 
 const KEY = 'laxstats.v1';
 
@@ -29,24 +32,85 @@ export const STAT_DEFS = [
 export const uid = () =>
   Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
+export const DEFAULT_CLUB = 'Mad Dogs';
+
+export const newTeam = (club = DEFAULT_CLUB, gradYear = '', themeId = 'maddogs-utah') =>
+  ({ id: uid(), club, gradYear: String(gradYear || ''), themeId, customTheme: null, logo: null });
+
+export const teamName = t => (t ? [t.club, t.gradYear].filter(Boolean).join(' ') : '');
+
+// Graduation years to offer: this year through 14 years out.
+export function gradYears() {
+  const y = new Date().getFullYear();
+  return Array.from({ length: 15 }, (_, i) => String(y + i));
+}
+
+// Split "Mad Dogs Utah 2032" into club + year.
+export function splitTeamName(name) {
+  const m = /(.*?)[\s-]*\b(20\d{2})\b\s*(.*)$/.exec(name || '');
+  if (!m) return { club: (name || '').trim(), gradYear: '' };
+  return { club: (m[1] + ' ' + m[3]).trim(), gradYear: m[2] };
+}
+
+const normClub = c => (c || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+// Find the team for club + grad year, creating it if needed. New teams copy
+// colors and logo from another team in the same club, or the club's preset.
+export function findOrCreateTeam(s, club, gradYear) {
+  club = (club || '').trim() || DEFAULT_CLUB;
+  gradYear = String(gradYear || '');
+  let t = s.teams.find(x => normClub(x.club) === normClub(club) && x.gradYear === gradYear);
+  if (t) return t;
+  const sibling = s.teams.find(x => normClub(x.club) === normClub(club));
+  const preset = THEMES.find(x => x.club && normClub(x.club) === normClub(club));
+  t = newTeam(club, gradYear, sibling ? sibling.themeId : preset ? preset.id : 'classic-light');
+  if (sibling) { t.customTheme = sibling.customTheme; t.logo = sibling.logo; }
+  s.teams.push(t);
+  return t;
+}
+
 function fresh() {
   const pid = uid();
+  const team = newTeam();
   return {
-    version: 1,
-    players: [{ id: pid, name: 'My Player', number: '', position: '' }],
+    version: 2,
+    teams: [team],
+    players: [{ id: pid, name: '', number: '', position: '', teamId: team.id }],
     activePlayerId: pid,
     games: [],
     stats: {},
     settings: {
-      themeId: 'maddogs-utah',
-      customTheme: null,
-      teamName: 'Mad Dogs Utah',
-      logo: null,
+      setupDone: false,
       enabledStats: STAT_DEFS.filter(s => s.default).map(s => s.key),
       proxyUrl: '',
       sources: [],
     },
   };
+}
+
+// Version 1 kept one team in settings; move it into teams[] and tag everything.
+function migrate(input) {
+  const base = fresh();
+  const hadTeams = Array.isArray(input.teams) && input.teams.length > 0;
+  const s = { ...base, ...input, settings: { ...base.settings, ...(input.settings || {}) } };
+  if (!hadTeams) {
+    const st = s.settings;
+    const team = { id: uid(), ...splitTeamName(st.teamName || DEFAULT_CLUB), themeId: st.themeId || 'maddogs-utah',
+      customTheme: st.customTheme || null, logo: st.logo || null };
+    s.teams = [team];
+    s.players.forEach(p => (p.teamId ??= team.id));
+    s.games.forEach(g => (g.teamId ??= team.id));
+    s.settings.sources.forEach(x => (x.teamId ??= team.id));
+    // Ask again if the player was never named or the team has no grad year yet.
+    s.settings.setupDone = !!team.gradYear && s.players.some(p => p.name && p.name !== 'My Player');
+    delete st.teamName; delete st.themeId; delete st.customTheme; delete st.logo;
+  }
+  s.teams.forEach(t => { if (t.club == null) Object.assign(t, splitTeamName(t.name)); delete t.name; });
+  const ids = new Set(s.teams.map(t => t.id));
+  s.players.forEach(p => { if (!ids.has(p.teamId)) p.teamId = s.teams[0].id; });
+  s.games.forEach(g => { if (!ids.has(g.teamId)) g.teamId = s.teams[0].id; });
+  s.version = 2;
+  return s;
 }
 
 let state = load();
@@ -55,11 +119,7 @@ const listeners = new Set();
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) {
-      const s = JSON.parse(raw);
-      const base = fresh();
-      return { ...base, ...s, settings: { ...base.settings, ...(s.settings || {}) } };
-    }
+    if (raw) return migrate(JSON.parse(raw));
   } catch (e) { console.warn('load failed', e); }
   return fresh();
 }
@@ -75,11 +135,7 @@ export function save() {
 export function update(fn) { fn(state); save(); }
 export function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
-export function replaceAll(newState) {
-  const base = fresh();
-  state = { ...base, ...newState, settings: { ...base.settings, ...(newState.settings || {}) } };
-  save();
-}
+export function replaceAll(newState) { state = migrate(newState); save(); }
 export function resetAll() { state = fresh(); save(); }
 
 // ---- helpers -------------------------------------------------------------
@@ -89,6 +145,20 @@ export const enabledStats = () =>
 
 export const activePlayer = () =>
   state.players.find(p => p.id === state.activePlayerId) || state.players[0];
+
+export const teamOf = player =>
+  state.teams.find(t => t.id === (player && player.teamId)) || state.teams[0];
+
+export const activeTeam = () => teamOf(activePlayer());
+
+export const playerLabel = p =>
+  (p.name || 'Unnamed player') + (p.number ? ` #${p.number}` : '');
+
+// Drop teams nobody plays on and that have no games.
+export function pruneTeams(s = state) {
+  s.teams = s.teams.filter(t =>
+    s.players.some(p => p.teamId === t.id) || s.games.some(g => g.teamId === t.id));
+}
 
 export function statLine(gameId, playerId) {
   return (state.stats[gameId] && state.stats[gameId][playerId]) || {};
@@ -108,8 +178,9 @@ export function gameHasStats(gameId, playerId) {
   return Object.values(l).some(v => v > 0);
 }
 
-export function sortedGames() {
-  return [...state.games].sort((a, b) =>
+// Games for one team (default: the active player's team).
+export function sortedGames(teamId = activeTeam().id) {
+  return state.games.filter(g => !teamId || g.teamId === teamId).sort((a, b) =>
     (a.date || '').localeCompare(b.date || '') ||
     timeToMinutes(a.time) - timeToMinutes(b.time));
 }

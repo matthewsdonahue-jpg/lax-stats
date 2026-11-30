@@ -6,7 +6,8 @@ players'). It installs to the Home Screen and runs full screen, like a regular a
 - **Live tracking** with large +/− buttons for goals, assists, faceoff wins and losses, and ground balls (shots, saves, caused turnovers and more can be turned on in Settings), plus a scoreboard, undo and notes. The screen stays awake during a game where the device supports it.
 - **Schedule import** from SportsEngine **Tourney Machine**: paste a team, division or tournament link. A "Refresh" button picks up time, field and score changes later and never touches your stats.
 - **Excel export** (.xlsx) with Game Log, Season Totals, By Tournament and Schedule sheets. On iPhone it opens the share sheet, so you can Save to Files, AirDrop or Mail the file.
-- **Themes**: Mad Dogs Utah (black and gold), several presets, or custom colors. You can also upload a team logo.
+- **Players and teams**: on first launch, "Who are you tracking?" asks for the player's name, number and position, then club and grad year (for example **Mad Dogs 2032**). Tap the player name in the top bar to switch players or add one. Each team has its own schedule and stats, so siblings in different grad years stay separate.
+- **Themes**: Mad Dogs Utah (black, Carolina blue and white), several presets, or custom colors. You can also upload a logo. Colors and logo apply to every team in a club.
 - **Works offline.** Data stays on the phone, and you can back up and restore it as a JSON file.
 
 No build step and no dependencies: plain HTML, CSS and JavaScript modules.
@@ -36,7 +37,8 @@ python3 -m http.server 8000     # then open http://localhost:8000
 ## Adding a team theme
 
 Edit `js/themes.js`: copy the `maddogs-utah` entry and change `id`, `name`,
-`teamName`, `mascot` (the 2–3 letters on the badge) and the colors. The home
+`club` (any team in that club gets the theme automatically), `mascot` (the 2–3
+letters on the badge) and the colors. The home
 screen icon is in `icons/`. Replace `icon.svg` and the PNGs to rebrand it.
 
 ## Updating the app

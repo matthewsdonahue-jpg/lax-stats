@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#111111"/>
-  <circle cx="256" cy="256" r="196" fill="none" stroke="#f2b705" stroke-width="18"/>
-  <text x="256" y="300" text-anchor="middle" font-family="Arial Black, Arial, Helvetica, sans-serif" font-weight="900" font-size="170" fill="#f2b705" letter-spacing="-6">MD</text>
+  <rect width="512" height="512" fill="#000000"/>
+  <circle cx="256" cy="256" r="196" fill="none" stroke="#4b9cd3" stroke-width="18"/>
+  <text x="256" y="300" text-anchor="middle" font-family="Arial Black, Arial, Helvetica, sans-serif" font-weight="900" font-size="170" fill="#4b9cd3" letter-spacing="-6">MD</text>
   <text x="256" y="372" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="40" fill="#f5f5f4" letter-spacing="10">LAX</text>
 </svg>

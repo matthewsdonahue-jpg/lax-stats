@@ -7,27 +7,26 @@ export const THEMES = [
   {
     id: 'maddogs-utah',
     name: 'Mad Dogs Utah',
-    teamName: 'Mad Dogs Utah',
+    club: 'Mad Dogs',          // teams in this club get this theme automatically
     mascot: 'MD',
-    colors: {
-      bg: '#0b0b0c',
-      surface: '#17171a',
-      surface2: '#222227',
-      border: '#2e2e35',
-      text: '#f5f5f4',
-      muted: '#a1a1aa',
-      primary: '#111111',
-      onPrimary: '#f2b705',
-      accent: '#f2b705',
-      onAccent: '#111111',
-      danger: '#ef4444',
-      success: '#22c55e',
+    colors: {                  // black, Carolina blue and white
+      bg: '#0a0a0a',
+      surface: '#161618',
+      surface2: '#212125',
+      border: '#2d2d34',
+      text: '#ffffff',
+      muted: '#a3a3ad',
+      primary: '#000000',
+      onPrimary: '#ffffff',
+      accent: '#4b9cd3',
+      onAccent: '#000000',
+      danger: '#f87171',
+      success: '#4ade80',
     },
   },
   {
     id: 'classic-light',
     name: 'Classic Light',
-    teamName: 'My Team',
     mascot: 'LAX',
     colors: {
       bg: '#f4f5f7',
@@ -47,7 +46,6 @@ export const THEMES = [
   {
     id: 'navy-orange',
     name: 'Navy & Orange',
-    teamName: 'My Team',
     mascot: 'LAX',
     colors: {
       bg: '#0a1628',
@@ -67,7 +65,6 @@ export const THEMES = [
   {
     id: 'red-white',
     name: 'Red & White',
-    teamName: 'My Team',
     mascot: 'LAX',
     colors: {
       bg: '#fafafa',
@@ -86,11 +83,12 @@ export const THEMES = [
   },
 ];
 
-export function resolveTheme(settings) {
-  const base = THEMES.find(t => t.id === settings.themeId) || THEMES[0];
-  if (settings.themeId === 'custom' && settings.customTheme) {
-    return { ...THEMES[0], ...settings.customTheme, id: 'custom', name: 'Custom',
-      colors: { ...THEMES[0].colors, ...(settings.customTheme.colors || {}) } };
+// team: { themeId, customTheme }
+export function resolveTheme(team) {
+  const base = THEMES.find(t => t.id === team.themeId) || THEMES[0];
+  if (team.themeId === 'custom' && team.customTheme) {
+    return { ...THEMES[0], ...team.customTheme, id: 'custom', name: 'Custom',
+      colors: { ...THEMES[0].colors, ...(team.customTheme.colors || {}) } };
   }
   return base;
 }

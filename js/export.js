@@ -10,7 +10,8 @@ export function buildWorkbook({ tournament = '' } = {}) {
   const s = store.get();
   const stats = store.enabledStats();
   const hasFO = stats.some(x => x.key === 'fow') && stats.some(x => x.key === 'fol');
-  let games = store.sortedGames();
+  let games = store.sortedGames(null); // every team
+  const tname = id => store.teamName(s.teams.find(t => t.id === id));
   if (tournament) games = games.filter(g => (g.tournament || '') === tournament);
 
   const statCols = stats.map(x => ({ header: x.label, width: Math.max(8, x.label.length + 2), fmt: 'int' }));
@@ -23,7 +24,7 @@ export function buildWorkbook({ tournament = '' } = {}) {
     const l = store.statLine(g.id, p.id);
     const fo = (l.fow || 0) + (l.fol || 0);
     logRows.push([
-      g.date || '', g.time || '', g.tournament || '', g.opponent || '', g.homeAway || '', g.location || '',
+      tname(g.teamId), g.date || '', g.time || '', g.tournament || '', g.opponent || '', g.homeAway || '', g.location || '',
       resultOf(g), g.ourScore === '' ? '' : g.ourScore, g.oppScore === '' ? '' : g.oppScore,
       p.name, p.number || '',
       ...stats.map(x => l[x.key] || 0),
@@ -35,7 +36,7 @@ export function buildWorkbook({ tournament = '' } = {}) {
   // 2. Season totals per player
   const totalRows = s.players.map(p => {
     const t = store.totals(p.id, games);
-    return [p.name, p.number || '', p.position || '', t.gp, ...stats.map(x => t[x.key]), t.points,
+    return [p.name, p.number || '', p.position || '', tname(p.teamId), t.gp, ...stats.map(x => t[x.key]), t.points,
       ...(hasFO ? [t.foPct == null ? '' : t.foPct] : []),
       t.gp ? t.goals / t.gp : '', t.gp ? t.points / t.gp : ''];
   });
@@ -49,13 +50,13 @@ export function buildWorkbook({ tournament = '' } = {}) {
       const t = store.totals(p.id, tg);
       if (!t.gp) return;
       const dates = tg.map(g => g.date).filter(Boolean).sort();
-      byT.push([tn, dates[0] || '', p.name, t.gp, ...stats.map(x => t[x.key]), t.points,
+      byT.push([tn, dates[0] || '', p.name, tname(p.teamId), t.gp, ...stats.map(x => t[x.key]), t.points,
         ...(hasFO ? [t.foPct == null ? '' : t.foPct] : [])]);
     });
   });
 
   // 4. Full schedule
-  const sched = games.map(g => [g.date || '', g.time || '', g.tournament || '', g.division || '', g.gameNo || '',
+  const sched = games.map(g => [tname(g.teamId), g.date || '', g.time || '', g.tournament || '', g.division || '', g.gameNo || '',
     g.opponent || '', g.homeAway || '', g.location || '', resultOf(g),
     g.ourScore === '' ? '' : g.ourScore, g.oppScore === '' ? '' : g.oppScore, g.notes || '']);
 
@@ -63,6 +64,7 @@ export function buildWorkbook({ tournament = '' } = {}) {
     {
       name: 'Game Log',
       columns: [
+        { header: 'Team', width: 16 },
         { header: 'Date', width: 11, fmt: 'date' }, { header: 'Time', width: 9 }, { header: 'Tournament', width: 28 },
         { header: 'Opponent', width: 26 }, { header: 'H/A', width: 6 }, { header: 'Location', width: 20 },
         { header: 'Result', width: 7 }, { header: 'Team Score', width: 10, fmt: 'int' }, { header: 'Opp Score', width: 10, fmt: 'int' },
@@ -75,7 +77,7 @@ export function buildWorkbook({ tournament = '' } = {}) {
       name: 'Season Totals',
       columns: [
         { header: 'Player', width: 18 }, { header: '#', width: 5 }, { header: 'Position', width: 10 },
-        { header: 'GP', width: 6, fmt: 'int' }, ...statCols, ...tail,
+        { header: 'Team', width: 16 }, { header: 'GP', width: 6, fmt: 'int' }, ...statCols, ...tail,
         { header: 'Goals / Game', width: 12, fmt: 'dec' }, { header: 'Points / Game', width: 13, fmt: 'dec' },
       ],
       rows: totalRows,
@@ -84,13 +86,14 @@ export function buildWorkbook({ tournament = '' } = {}) {
       name: 'By Tournament',
       columns: [
         { header: 'Tournament', width: 30 }, { header: 'Start Date', width: 11, fmt: 'date' }, { header: 'Player', width: 18 },
-        { header: 'GP', width: 6, fmt: 'int' }, ...statCols, ...tail,
+        { header: 'Team', width: 16 }, { header: 'GP', width: 6, fmt: 'int' }, ...statCols, ...tail,
       ],
       rows: byT,
     },
     {
       name: 'Schedule',
       columns: [
+        { header: 'Team', width: 16 },
         { header: 'Date', width: 11, fmt: 'date' }, { header: 'Time', width: 9 }, { header: 'Tournament', width: 28 },
         { header: 'Division', width: 16 }, { header: 'Game #', width: 8 }, { header: 'Opponent', width: 26 },
         { header: 'H/A', width: 6 }, { header: 'Location', width: 22 }, { header: 'Result', width: 7 },

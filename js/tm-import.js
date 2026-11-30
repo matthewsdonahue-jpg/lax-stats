@@ -313,11 +313,12 @@ function resolveTextTeams(games, teamName, tId, tournament) {
   if (!pending.length) return '';
   let ours = teamName;
   if (!ours || !pending.some(g => g._cands.some(c => sameTeam(c, ours)))) {
-    const hint = store.get().settings.teamName;
+    const t = store.activeTeam();
+    const isHint = c => norm(c).includes(norm(t.club)) && (!t.gradYear || c.includes(t.gradYear));
     const counts = new Map();
     pending.forEach(g => new Set(g._cands.map(norm)).forEach(n => counts.set(n, (counts.get(n) || 0) + 1)));
     const all = pending.flatMap(g => g._cands);
-    const byHint = hint && all.find(c => sameTeam(c, hint));
+    const byHint = all.find(isHint);
     const [topN, topC] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
     ours = byHint || (topC > 1 ? all.find(c => norm(c) === topN) : '');
   }
@@ -368,11 +369,11 @@ export function parseLinks(html, sourceUrl) {
 }
 
 /** Merge imported games into the store. Returns {added, updated}. */
-export function mergeGames(parsed, sourceUrl) {
+export function mergeGames(parsed, sourceUrl, teamId) {
   let added = 0, updated = 0;
   store.update(s => {
     parsed.games.forEach(g => {
-      const existing = s.games.find(x => x.sourceKey && x.sourceKey === g.sourceKey);
+      const existing = s.games.find(x => x.teamId === teamId && x.sourceKey && x.sourceKey === g.sourceKey);
       if (existing) {
         // Refresh schedule fields; never touch stats or notes.
         ['date', 'time', 'location', 'opponent', 'gameNo', 'homeAway', 'division', 'tournament']
@@ -381,12 +382,12 @@ export function mergeGames(parsed, sourceUrl) {
         if (g.oppScore !== '' && !existing.scoreEdited) existing.oppScore = g.oppScore;
         updated++;
       } else {
-        s.games.push({ id: store.uid(), notes: '', source: 'tourneymachine', sourceUrl, ...g });
+        s.games.push({ id: store.uid(), notes: '', source: 'tourneymachine', sourceUrl, ...g, teamId });
         added++;
       }
     });
-    const src = s.settings.sources.find(x => x.url === sourceUrl);
-    const rec = { url: sourceUrl, tournament: parsed.tournament, teamName: parsed.teamName, lastSync: new Date().toISOString() };
+    const src = s.settings.sources.find(x => x.url === sourceUrl && x.teamId === teamId);
+    const rec = { url: sourceUrl, teamId, tournament: parsed.tournament, teamName: parsed.teamName, lastSync: new Date().toISOString() };
     if (src) Object.assign(src, rec); else s.settings.sources.push(rec);
   });
   return { added, updated };
