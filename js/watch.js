@@ -2,7 +2,7 @@
 // No buttons that change anything; refreshes itself every few seconds.
 
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
-import { resolveTheme, applyTheme } from './themes.js';
+import { resolveTheme, applyTheme, badgeHTML, fullLogoSrc } from './themes.js';
 import { gameStatus, timeToMinutes, periodAt, currentPeriod } from './store.js';
 
 const KEY = 'laxstats.watch';
@@ -114,7 +114,7 @@ function draw() {
   document.title = teamName + ' · Live';
 
   const brand = document.getElementById('brand');
-  if (brand) brand.innerHTML = `<div class="badge">${team && team.logo ? `<img src="${h(team.logo)}" alt="">` : '<span>MD</span>'}</div>
+  if (brand) brand.innerHTML = `${badgeHTML(team || { club: 'Mad Dogs' })}
     <div class="brand-text"><div class="team">${h(teamName)}</div><div class="sub">Live scores</div></div>`;
 
   if (!data) {
@@ -160,7 +160,9 @@ function draw() {
     </div>`;
   };
 
+  const full = fullLogoSrc(team);
   viewEl.innerHTML = `
+    ${full ? `<img class="full-logo w-logo" src="${h(full)}" alt="${h(teamName)}">` : ''}
     ${live.length ? `<div class="w-banner"><span class="dot"></span>${live.length === 1 ? `Game in progress${currentPeriod(live[0].g) ? ' · ' + h(currentPeriod(live[0].g) === 'OT' ? 'Overtime' : 'Quarter ' + currentPeriod(live[0].g).slice(1)) : ''}` : live.length + ' games in progress'}</div>` : ''}
     ${live.length ? `<h3 class="group-t">Live now</h3>${live.map(big).join('')}` : ''}
     ${today.length ? `<h3 class="group-t">Today · ${h(fmtDay(today[0].g.date))}</h3>${today.map(big).join('')}` : ''}

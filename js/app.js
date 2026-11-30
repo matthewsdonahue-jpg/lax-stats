@@ -1,5 +1,5 @@
 import * as store from './store.js';
-import { THEMES, resolveTheme, applyTheme } from './themes.js';
+import { THEMES, resolveTheme, applyTheme, badgeHTML, fullLogoSrc } from './themes.js';
 import * as tm from './tm-import.js';
 import { exportExcel, shareOrDownload } from './export.js';
 import * as sync from './sync.js';
@@ -79,11 +79,8 @@ function refreshChrome() {
   const team = store.activeTeam();
   const theme = resolveTheme(team);
   applyTheme(theme);
-  const logo = team.logo
-    ? `<img src="${h(team.logo)}" alt="">`
-    : `<span>${h(theme.mascot || 'LAX')}</span>`;
   const name = store.teamName(team) || 'My Team';
-  $('#brand').innerHTML = `<div class="badge">${logo}</div><div class="brand-text"><div class="team">${h(name)}</div><div class="sub">${h(sync.isShared(team.id) ? syncLabel(team.id) : 'Lacrosse Stats')}</div></div>`;
+  $('#brand').innerHTML = `${badgeHTML(team)}<div class="brand-text"><div class="team">${h(name)}</div><div class="sub">${h(sync.isShared(team.id) ? syncLabel(team.id) : 'Lacrosse Stats')}</div></div>`;
   const p = store.activePlayer();
   $('#player-chip').innerHTML = `${p.number ? `<b>#${h(p.number)}</b> ` : ''}${h((p.name || 'Choose player').split(' ')[0])}<span class="caret">▾</span>`;
   document.title = name + ' Stats';
@@ -524,7 +521,7 @@ function renderSettings() {
       <p class="muted small">Used for every ${h(team.club || 'club')} team. To change a player's club or grad year, edit the player above.</p>
       <div class="themes">
         ${THEMES.map(t => `<button class="theme ${team.themeId === t.id ? 'on' : ''}" data-action="theme" data-id="${t.id}">
-          <span class="sw" style="background:${t.colors.primary};color:${t.colors.accent};border-color:${t.colors.accent}">${h(t.mascot)}</span>${h(t.name)}</button>`).join('')}
+          <span class="sw" style="background:${t.colors.primary};color:${t.colors.accent};border-color:${t.colors.accent}">${t.logo ? `<img src="${h(t.logo)}" alt="">` : h(t.mascot)}</span>${h(t.name)}</button>`).join('')}
         <button class="theme ${team.themeId === 'custom' ? 'on' : ''}" data-action="theme" data-id="custom">
           <span class="sw custom">✎</span>Custom</button>
       </div>
@@ -533,7 +530,7 @@ function renderSettings() {
           `<label><input type="color" data-color="${k}" value="${h(c[k])}"><span>${l}</span></label>`).join('')}
       </div>` : ''}
       <div class="logo-row">
-        <div class="badge big">${team.logo ? `<img src="${h(team.logo)}" alt="">` : `<span>${h(theme.mascot)}</span>`}</div>
+        ${badgeHTML(team, 'big')}
         <label class="btn small">Upload logo<input id="logo-file" type="file" accept="image/*" hidden></label>
         ${team.logo ? '<button class="btn small" data-action="clear-logo">Remove</button>' : ''}
       </div>
@@ -566,7 +563,7 @@ function renderSettings() {
     </div>` : ''}
 
     <button class="btn danger block" data-action="reset">Erase all data</button>
-    <p class="muted small center">Lax Stats · v1.9</p>
+    <p class="muted small center">Lax Stats · v1.10</p>
   `;
 
   const dn = $('#device-name');
@@ -760,7 +757,7 @@ function editPlayerDialog(player, { welcome = false, teamId = '' } = {}) {
 
   const form = openDialog(`
     ${welcome ? `<div class="welcome">
-        <div class="badge big">${team.logo ? `<img src="${h(team.logo)}" alt="">` : `<span>${h(theme.mascot)}</span>`}</div>
+        ${fullLogoSrc(team) ? `<img class="full-logo" src="${h(fullLogoSrc(team))}" alt="${h(store.teamName(team))}">` : badgeHTML(team, 'big')}
         <h3>Who are you tracking?</h3>
         <p class="muted small">Pick the player and their team. You can change this or add more players later.</p>
         ${sync.configured() ? '<button class="btn small join-link" data-dlg="join">Another parent sent you a team code? Join</button>' : ''}

@@ -362,3 +362,11 @@ body.watch-mode .brand { pointer-events: none; }
 .join-roster { max-height: 50vh; overflow-y: auto; }
 .chips { flex-wrap: wrap; overflow-x: visible; }
 .chip-select { max-width: 100%; }
+
+/* ---------- team logo ---------- */
+.badge.mark { background: transparent; box-shadow: none; border-radius: 0; overflow: visible; width: 44px; height: 44px; }
+.badge.mark img { background: transparent; object-fit: contain; }
+.badge.mark.big { width: 72px; height: 72px; }
+.sw img { width: 100%; height: 100%; object-fit: contain; }
+.full-logo { display: block; width: 150px; height: auto; margin: 0 auto 4px; }
+.w-logo { width: 130px; margin: 4px auto 10px; }

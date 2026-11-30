@@ -9,6 +9,8 @@ export const THEMES = [
     name: 'Mad Dogs Utah',
     club: 'Mad Dogs',          // teams in this club get this theme automatically
     mascot: 'MD',
+    logo: 'icons/maddogs-mark.png',      // Utah "Dogs" mark (badge, app icon)
+    fullLogo: 'icons/maddogs-logo.webp', // with "MAD DOG UTAH" lettering
     colors: {                  // black, Carolina blue and white
       bg: '#0a0a0a',
       surface: '#161618',
@@ -82,6 +84,31 @@ export const THEMES = [
     },
   },
 ];
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clubKey = c => String(c || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(w => w.replace(/s$/, '')).join(' ');
+
+// Built-in logos belong to a club (not a color theme): "Mad Dog" / "Mad Dogs" teams get the Mad Dogs logo.
+export function clubPreset(team) {
+  const k = clubKey(team && team.club);
+  return k ? THEMES.find(t => t.club && clubKey(t.club) === k) || null : null;
+}
+
+// Badge: the team's uploaded logo, else the club's built-in logo, else mascot letters.
+export function badgeHTML(team, extraClass = '') {
+  if (team && team.logo) return `<div class="badge ${extraClass}"><img src="${esc(team.logo)}" alt=""></div>`;
+  const preset = clubPreset(team);
+  if (preset && preset.logo) return `<div class="badge mark ${extraClass}"><img src="${esc(preset.logo)}" alt=""></div>`;
+  const theme = resolveTheme(team || {});
+  return `<div class="badge ${extraClass}"><span>${esc((preset && preset.mascot) || theme.mascot || 'LAX')}</span></div>`;
+}
+
+// Full logo with lettering, when the club has one and no custom logo was uploaded.
+export function fullLogoSrc(team) {
+  if (team && team.logo) return '';
+  const preset = clubPreset(team);
+  return (preset && preset.fullLogo) || '';
+}
 
 // team: { themeId, customTheme }
 export function resolveTheme(team) {

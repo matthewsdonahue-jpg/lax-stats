@@ -68,7 +68,8 @@ python3 -m http.server 8000     # then open http://localhost:8000
 Edit `js/themes.js`: copy the `maddogs-utah` entry and change `id`, `name`,
 `club` (any team in that club gets the theme automatically), `mascot` (the 2–3
 letters on the badge) and the colors. The home
-screen icon is in `icons/`. Replace `icon.svg` and the PNGs to rebrand it.
+screen icons are in `icons/` (the PNGs). The Mad Dogs logos are `icons/maddogs-mark.png` (Utah "Dogs" mark)
+and `icons/maddogs-logo.webp` (with lettering); a theme's `logo`/`fullLogo` apply to teams in its `club`.
 
 ## Updating the app
 
