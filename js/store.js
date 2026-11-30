@@ -118,6 +118,12 @@ function migrate(input) {
   const ids = new Set(s.teams.map(t => t.id));
   s.players.forEach(p => { if (!ids.has(p.teamId)) p.teamId = s.teams[0].id; });
   s.games.forEach(g => { if (!ids.has(g.teamId)) g.teamId = s.teams[0].id; });
+  s.games.forEach(g => {
+    const st = s.stats[g.id];
+    if (g.scoreEdited && !(st && (st._us || st._them)) && (g.ourScore !== '' || g.oppScore !== '')) {
+      s.stats[g.id] = { ...(st || {}), _us: { score: +g.ourScore || 0 }, _them: { score: +g.oppScore || 0 } };
+    }
+  });
   s.version = 2;
   return s;
 }
@@ -173,13 +179,55 @@ export function statLine(gameId, playerId) {
   return (state.stats[gameId] && state.stats[gameId][playerId]) || {};
 }
 
+// Returns the change actually applied (0 when already at zero).
 export function bump(gameId, playerId, key, delta) {
+  let applied = 0;
   update(s => {
     s.stats[gameId] ??= {};
     s.stats[gameId][playerId] ??= {};
     const line = s.stats[gameId][playerId];
-    line[key] = Math.max(0, (line[key] || 0) + delta);
+    const before = line[key] || 0;
+    line[key] = Math.max(0, before + delta);
+    applied = line[key] - before;
   });
+  return applied;
+}
+
+// ---- live score ----------------------------------------------------------
+// The live score is stored like stats, under two hidden "players", so taps from
+// several parents' phones add up instead of overwriting each other.
+export const US = '_us', THEM = '_them';
+const scoreOf = (st, side) => (st[side] && 'score' in st[side] ? st[side].score : null);
+
+// { us, them, live }: live tracked score if anyone has tracked it, otherwise
+// the score imported from Tourney Machine (numbers, or null when unknown).
+export function score(g) {
+  const st = state.stats[g.id] || {};
+  const us = scoreOf(st, US), them = scoreOf(st, THEM);
+  if (us !== null || them !== null) return { us: us || 0, them: them || 0, live: true };
+  const n = v => (v === '' || v == null ? null : +v);
+  return { us: n(g.ourScore), them: n(g.oppScore), live: false };
+}
+
+// Change the live score. The first change starts from the imported score, if any.
+export function bumpScore(gameId, side, delta) {
+  const g = state.games.find(x => x.id === gameId);
+  if (!g) return 0;
+  const cur = score(g);
+  let applied = 0;
+  update(s => {
+    s.stats[gameId] ??= {};
+    const st = s.stats[gameId];
+    if (!cur.live) {
+      st[US] = { score: cur.us || 0 };
+      st[THEM] = { score: cur.them || 0 };
+    }
+    st[side] ??= { score: 0 };
+    const before = st[side].score || 0;
+    st[side].score = Math.max(0, before + delta);
+    applied = st[side].score - before;
+  });
+  return applied;
 }
 
 export function gameHasStats(gameId, playerId) {

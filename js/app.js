@@ -48,9 +48,10 @@ function gameLabel(no) {
   return m ? 'Pool ' + m[1] : no;
 }
 function result(g) {
-  if (g.ourScore === '' || g.ourScore == null || g.oppScore === '' || g.oppScore == null) return null;
-  const r = g.ourScore > g.oppScore ? 'W' : g.ourScore < g.oppScore ? 'L' : 'T';
-  return { r, text: `${r} ${g.ourScore}-${g.oppScore}` };
+  const sc = store.score(g);
+  if (sc.us == null || sc.them == null) return null;
+  const r = sc.us > sc.them ? 'W' : sc.us < sc.them ? 'L' : 'T';
+  return { r, text: `${r} ${sc.us}-${sc.them}` };
 }
 function toast(msg) {
   const t = $('#toast');
@@ -185,6 +186,7 @@ function renderGame(id) {
   const stats = store.enabledStats();
   const mates = s.players.filter(pl => pl.teamId === p.teamId);
   const fo = (line.fow || 0) + (line.fol || 0);
+  const sc = store.score(g);
   const tk = sync.isShared(p.teamId) ? sync.trackerOf(p.teamId, g.id, p.id) : null;
   const locked = !!(tk && tk.deviceId !== sync.deviceId());
   requestWake();
@@ -200,12 +202,12 @@ function renderGame(id) {
     </div>
 
     <div class="scoreboard">
-      ${['ourScore', 'oppScore'].map((k, i) => `
+      ${[store.US, store.THEM].map((k, i) => `
         <div class="sb-side">
           <div class="sb-name">${i === 0 ? h(store.teamName(store.activeTeam()) || 'Us') : h(g.opponent || 'Them')}</div>
           <div class="sb-row">
             <button class="sb-btn" data-action="score" data-k="${k}" data-d="-1" aria-label="minus">−</button>
-            <div class="sb-num">${g[k] === '' || g[k] == null ? '–' : g[k]}</div>
+            <div class="sb-num">${(i === 0 ? sc.us : sc.them) ?? '–'}</div>
             <button class="sb-btn" data-action="score" data-k="${k}" data-d="1" aria-label="plus">+</button>
           </div>
         </div>`).join('<div class="sb-dash">:</div>')}
@@ -510,7 +512,7 @@ function renderSettings() {
     </div>` : ''}
 
     <button class="btn danger block" data-action="reset">Erase all data</button>
-    <p class="muted small center">Lax Stats · v1.4</p>
+    <p class="muted small center">Lax Stats · v1.5</p>
   `;
 
   const dn = $('#device-name');
@@ -872,26 +874,33 @@ document.addEventListener('click', async e => {
         if (tk && tk.deviceId !== sync.deviceId()) return;          // someone else is tracking
         if (!tk) sync.claim(tid, gameId, pid);
       }
-      store.bump(gameId, pid, k, d);
-      undoStack.push({ type: 'stat', gameId, pid, k, d });
+      const applied = store.bump(gameId, pid, k, d);
+      // A player's goal is also a team goal.
+      const scoreDelta = k === 'goals' && applied ? store.bumpScore(gameId, store.US, applied) : 0;
+      undoStack.push({ type: 'stat', gameId, pid, k, d: applied, scoreDelta });
       if (navigator.vibrate) navigator.vibrate(15);
       flash(el.closest('.counter'));
       render();
+      if (scoreDelta) {
+        const sc = store.score(s.games.find(x => x.id === gameId));
+        toast(`${scoreDelta > 0 ? 'Goal!' : 'Goal removed.'} Score ${sc.us}–${sc.them}`);
+      }
       break;
     }
     case 'score': {
-      const g = s.games.find(x => x.id === gameId), k = el.dataset.k, d = +el.dataset.d;
-      const cur = g[k] === '' || g[k] == null ? 0 : g[k];
-      if (d < 0 && cur === 0) { if (g[k] === 0) { store.update(() => (g[k] = '')); render(); } return; }
-      store.update(() => { g[k] = cur + d; g.scoreEdited = true; if (g[k === 'ourScore' ? 'oppScore' : 'ourScore'] === '') g[k === 'ourScore' ? 'oppScore' : 'ourScore'] = 0; });
-      undoStack.push({ type: 'score', gameId, k, d });
+      const k = el.dataset.k, d = +el.dataset.d;
+      const applied = store.bumpScore(gameId, k, d);
+      if (!applied) return;
+      undoStack.push({ type: 'score', gameId, k, d: applied });
       render();
       break;
     }
     case 'undo': {
       const u = undoStack.pop(); if (!u) return;
-      if (u.type === 'stat') store.bump(u.gameId, u.pid, u.k, -u.d);
-      else { const g = s.games.find(x => x.id === u.gameId); if (g) store.update(() => (g[u.k] = Math.max(0, (g[u.k] || 0) - u.d))); }
+      if (u.type === 'stat') {
+        store.bump(u.gameId, u.pid, u.k, -u.d);
+        if (u.scoreDelta) store.bumpScore(u.gameId, store.US, -u.scoreDelta);
+      } else store.bumpScore(u.gameId, u.k, -u.d);
       toast('Undone');
       render();
       break;

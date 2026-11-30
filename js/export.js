@@ -2,9 +2,11 @@ import * as store from './store.js';
 import { buildXlsx } from './xlsx.js';
 
 const resultOf = g => {
-  if (g.ourScore === '' || g.ourScore == null || g.oppScore === '' || g.oppScore == null) return '';
-  return g.ourScore > g.oppScore ? 'W' : g.ourScore < g.oppScore ? 'L' : 'T';
+  const sc = store.score(g);
+  if (sc.us == null || sc.them == null) return '';
+  return sc.us > sc.them ? 'W' : sc.us < sc.them ? 'L' : 'T';
 };
+const scoreCells = g => { const sc = store.score(g); return [sc.us ?? '', sc.them ?? '']; };
 
 export function buildWorkbook({ tournament = '' } = {}) {
   const s = store.get();
@@ -25,7 +27,7 @@ export function buildWorkbook({ tournament = '' } = {}) {
     const fo = (l.fow || 0) + (l.fol || 0);
     logRows.push([
       tname(g.teamId), g.date || '', g.time || '', g.tournament || '', g.opponent || '', g.homeAway || '', g.location || '',
-      resultOf(g), g.ourScore === '' ? '' : g.ourScore, g.oppScore === '' ? '' : g.oppScore,
+      resultOf(g), ...scoreCells(g),
       p.name, p.number || '',
       ...stats.map(x => l[x.key] || 0),
       (l.goals || 0) + (l.assists || 0),
@@ -58,7 +60,7 @@ export function buildWorkbook({ tournament = '' } = {}) {
   // 4. Full schedule
   const sched = games.map(g => [tname(g.teamId), g.date || '', g.time || '', g.tournament || '', g.division || '', g.gameNo || '',
     g.opponent || '', g.homeAway || '', g.location || '', resultOf(g),
-    g.ourScore === '' ? '' : g.ourScore, g.oppScore === '' ? '' : g.oppScore, g.notes || '']);
+    ...scoreCells(g), g.notes || '']);
 
   return buildXlsx([
     {
