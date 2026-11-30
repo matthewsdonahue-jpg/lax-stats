@@ -4,6 +4,7 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { resolveTheme, applyTheme, badgeHTML, fullLogoSrc } from './themes.js';
 import { gameStatus, timeToMinutes, periodAt, currentPeriod } from './store.js';
+import { tournamentLogo } from './tournaments.js';
 
 const KEY = 'laxstats.watch';
 const REFRESH_MS = 10000;
@@ -147,6 +148,7 @@ function draw() {
       <div class="w-row us"><span>${h(teamName)}</span><b>${hasScore ? v.us : ''}</b></div>
       <div class="w-row"><span>${h(g.opponent || 'Opponent TBD')}</span><b>${hasScore ? v.them : ''}</b></div>
       ${win ? `<div class="w-result ${win}">${win === 'W' ? 'Win' : win === 'L' ? 'Loss' : 'Tie'}</div>` : ''}
+      ${g.tournament ? `<div class="w-tourney">${tournamentLogo(g) ? `<img src="${h(tournamentLogo(g))}" alt="">` : ''}<span>${h(g.tournament)}</span></div>` : ''}
       ${v.goals.length ? `<ul class="w-goals">${v.goals.map(x => `<li class="${x.opp ? 'opp' : ''}"><span>${x.opp ? '' : '🥍 '}${h(x.text)}</span><time>${x.q ? h(x.q) + ' · ' : ''}${h(fmtTime(x.at))}</time></li>`).join('')}</ul>` : ''}
     </div>`;
   };

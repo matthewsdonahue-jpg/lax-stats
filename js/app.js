@@ -4,6 +4,7 @@ import * as tm from './tm-import.js';
 import { exportExcel, shareOrDownload } from './export.js';
 import * as sync from './sync.js';
 import * as watch from './watch.js';
+import { tournamentLogo } from './tournaments.js';
 import { APP_URL } from './config.js';
 
 // ---------------------------------------------------------------------------
@@ -177,7 +178,8 @@ function renderGames() {
       if (group !== lastGroup) {
         const [tn] = group.split('||');
         const showT = !lastGroup || lastGroup.split('||')[0] !== tn;
-        html += `${showT ? `<h3 class="group-t">${h(tn)}</h3>` : ''}<div class="group-d">${h(fmtDate(g.date, { weekday: 'long', month: 'short', day: 'numeric' }))}</div>`;
+        const tl = tournamentLogo(g);
+        html += `${showT ? `<h3 class="group-t tourney">${tl ? `<img src="${h(tl)}" alt="">` : ''}<span>${h(tn)}</span></h3>` : ''}<div class="group-d">${h(fmtDate(g.date, { weekday: 'long', month: 'short', day: 'numeric' }))}</div>`;
         lastGroup = group;
       }
       const r = result(g);
@@ -223,6 +225,7 @@ function renderGame(id) {
       <div class="tb-title">
         <div>${g.homeAway === 'Away' ? '@' : 'vs'} ${h(g.opponent || 'Opponent TBD')}</div>
         <small>${h(fmtDate(g.date))}${g.time ? ' · ' + h(g.time) : ''}${g.location ? ' · ' + h(g.location) : ''}</small>
+        ${g.tournament ? `<small class="tb-tourney">${tournamentLogo(g) ? `<img src="${h(tournamentLogo(g))}" alt="">` : ''}${h(g.tournament)}</small>` : ''}
       </div>
       <button class="icon-btn" data-action="edit-game" data-id="${g.id}" aria-label="Edit game">${ICONS.edit}</button>
     </div>
@@ -563,7 +566,7 @@ function renderSettings() {
     </div>` : ''}
 
     <button class="btn danger block" data-action="reset">Erase all data</button>
-    <p class="muted small center">Lax Stats · v1.10</p>
+    <p class="muted small center">Lax Stats · v1.11</p>
   `;
 
   const dn = $('#device-name');

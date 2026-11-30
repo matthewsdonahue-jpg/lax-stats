@@ -71,6 +71,11 @@ letters on the badge) and the colors. The home
 screen icons are in `icons/` (the PNGs). The Mad Dogs logos are `icons/maddogs-mark.png` (Utah "Dogs" mark)
 and `icons/maddogs-logo.webp` (with lettering); a theme's `logo`/`fullLogo` apply to teams in its `club`.
 
+## Tournament logos
+
+Put the image in `icons/tournaments/` and add a line to `js/tournaments.js` (matched by Tourney Machine
+tournament ID or by name). It shows on the games list, the game screen and the watch page.
+
 ## Updating the app
 
 After you change any file, bump `VERSION` in `sw.js`. Installed copies then

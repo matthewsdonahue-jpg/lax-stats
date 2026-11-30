@@ -1,6 +1,6 @@
 // Service worker: cache the app shell so it opens instantly and works offline
 // at the field. Bump VERSION whenever you deploy changes.
-const VERSION = 'lax-stats-v1.10.0';
+const VERSION = 'lax-stats-v1.11.0';
 const SHELL = [
   './',
   './index.html',
@@ -14,12 +14,14 @@ const SHELL = [
   './js/export.js',
   './js/sync.js',
   './js/watch.js',
+  './js/tournaments.js',
   './js/config.js',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/maddogs-mark.png',
   './icons/maddogs-logo.webp',
+  './icons/tournaments/blackjack-classic.png',
 ];
 
 self.addEventListener('install', e => {
