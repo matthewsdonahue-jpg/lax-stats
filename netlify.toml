@@ -1,0 +1,15 @@
+# Netlify: static site (no build step) + the schedule proxy function.
+[build]
+  publish = "."
+  functions = "netlify/functions"
+
+# Always check for a new service worker so app updates show up.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"

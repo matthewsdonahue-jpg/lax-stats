@@ -12,17 +12,19 @@ players'). It installs to the Home Screen and runs full screen, like a regular a
 
 No build step and no dependencies: plain HTML, CSS and JavaScript modules.
 
-## Deploy (about 5 minutes, free)
+## Deploy on Netlify (auto-deploys from GitHub)
 
-The schedule import needs the small proxy in `api/tm.js`, because browsers can't
-read tourneymachine.com directly. **Vercel** runs that file automatically:
+The schedule import needs the small proxy in `netlify/functions/tm.mjs`, because
+browsers can't read tourneymachine.com directly. Netlify serves it at `/api/tm`.
 
-1. Put this folder in a GitHub repo.
-2. Go to vercel.com, choose **Add New → Project**, and import the repo. Leave every setting at its default and click **Deploy**.
-3. Open the URL Vercel gives you in **Safari** on the iPhone. Tap **Share**, then **Add to Home Screen**.
+1. In Netlify, choose **Add new site → Import an existing project → GitHub**, then pick `lax-stats`.
+2. Leave the build command empty. `netlify.toml` already sets the publish directory (`.`) and the functions folder. Click **Deploy**.
+3. Optionally, under **Site configuration → Change site name**, set it to something like `maddogs-lax-stats`.
+4. Open the site in **Safari** on the iPhone, tap **Share**, then **Add to Home Screen**.
 
-Other hosts (GitHub Pages, Netlify drag-and-drop, and so on) work for everything
-except the schedule import. To get the import working there, deploy
+Every `git push` to `main` redeploys automatically in about 30 seconds.
+
+To host somewhere without serverless functions (GitHub Pages, for example), deploy
 `cloudflare-worker.js` as a free Cloudflare Worker and paste its URL into
 **Settings → Schedule proxy**, for example `https://lax-proxy.yourname.workers.dev/?url=`.
 
@@ -32,7 +34,7 @@ except the schedule import. To get the import working there, deploy
 python3 -m http.server 8000     # then open http://localhost:8000
 ```
 
-(The Tourney Machine import needs the proxy, so use `vercel dev` to test it locally.)
+(The Tourney Machine import needs the proxy, so use `netlify dev` to test it locally.)
 
 ## Adding a team theme
 
@@ -57,7 +59,7 @@ pick up the new version the next time they open (possibly on the second launch).
 | `js/export.js`, `js/xlsx.js` | Excel workbook and a dependency-free .xlsx writer |
 | `js/themes.js` | Team color themes |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and Home Screen install |
-| `api/tm.js` | Vercel serverless proxy (tourneymachine.com only) |
+| `netlify/functions/tm.mjs`, `netlify.toml` | Netlify function proxy at `/api/tm` (tourneymachine.com only) |
 | `cloudflare-worker.js` | Optional alternative proxy |
 
 ## Notes

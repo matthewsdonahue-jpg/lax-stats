@@ -473,7 +473,7 @@ function renderSettings() {
     </div>
 
     <details class="card help"><summary>Schedule proxy (advanced)</summary>
-      <p class="muted small">Tourney Machine pages are loaded through <code>/api/tm</code> on this site. To use a different proxy, enter its URL. The page URL is added to the end, or put <code>{url}</code> where it should go.</p>
+      <p class="muted small">Tourney Machine pages are loaded through <code>/api/tm</code> on this site (a Netlify function). To use a different proxy, enter its URL. The page URL is added to the end, or put <code>{url}</code> where it should go.</p>
       <input id="proxy-url" class="input" placeholder="(default: /api/tm?url=)" value="${h(s.settings.proxyUrl)}">
     </details>
 
