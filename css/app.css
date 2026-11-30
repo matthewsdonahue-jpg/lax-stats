@@ -352,3 +352,13 @@ body.watch-mode .brand { pointer-events: none; }
 
 .reset-btn { margin-top: 18px; }
 .reset-btn + .btn.danger { margin-top: 10px; }
+
+/* ---------- roster ---------- */
+.roster { border-top: 1px solid var(--border); }
+.roster summary { cursor: pointer; padding: 12px 0; color: var(--accent); font-weight: 700; font-size: 14px; }
+.roster .li:last-child { border-bottom: none; }
+.chip-select { appearance: none; -webkit-appearance: none; padding-right: 28px; color: var(--text);
+  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23999' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 10px center; }
+.join-roster { max-height: 50vh; overflow-y: auto; }
+.chips { flex-wrap: wrap; overflow-x: visible; }
+.chip-select { max-width: 100%; }

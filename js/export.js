@@ -36,7 +36,7 @@ export function buildWorkbook({ tournament = '' } = {}) {
   }));
 
   // 2. Season totals per player
-  const totalRows = s.players.map(p => {
+  const totalRows = s.players.filter(p => store.totals(p.id, games).gp > 0).sort(store.byNumber).map(p => {
     const t = store.totals(p.id, games);
     return [p.name, p.number || '', p.position || '', tname(p.teamId), t.gp, ...stats.map(x => t[x.key]), t.points,
       ...(hasFO ? [t.foPct == null ? '' : t.foPct] : []),

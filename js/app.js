@@ -85,7 +85,7 @@ function refreshChrome() {
   const name = store.teamName(team) || 'My Team';
   $('#brand').innerHTML = `<div class="badge">${logo}</div><div class="brand-text"><div class="team">${h(name)}</div><div class="sub">${h(sync.isShared(team.id) ? syncLabel(team.id) : 'Lacrosse Stats')}</div></div>`;
   const p = store.activePlayer();
-  $('#player-chip').innerHTML = `${p.number ? `<b>#${h(p.number)}</b> ` : ''}${h(p.name || 'Choose player')}<span class="caret">▾</span>`;
+  $('#player-chip').innerHTML = `${p.number ? `<b>#${h(p.number)}</b> ` : ''}${h((p.name || 'Choose player').split(' ')[0])}<span class="caret">▾</span>`;
   document.title = name + ' Stats';
 }
 
@@ -209,7 +209,11 @@ function renderGame(id) {
   const p = store.activePlayer();
   const line = store.statLine(g.id, p.id);
   const stats = store.enabledStats();
-  const mates = s.players.filter(pl => pl.teamId === p.teamId);
+  const mates = s.players.filter(pl => pl.teamId === p.teamId).sort(store.byNumber);
+  // Chips for your player and anyone with stats in this game; everyone else is in a menu.
+  const recent = s.settings.recentPlayers || [];
+  const featured = mates.filter(pl => pl.id === p.id || recent.includes(pl.id) || store.gameHasStats(g.id, pl.id));
+  const others = mates.filter(pl => !featured.includes(pl));
   const fo = (line.fow || 0) + (line.fol || 0);
   const sc = store.score(g);
   const tk = sync.isShared(p.teamId) ? sync.trackerOf(p.teamId, g.id, p.id) : null;
@@ -245,8 +249,12 @@ function renderGame(id) {
       </div>
     </div>
 
-    ${mates.length > 1 ? `<div class="chips">${mates.map(pl =>
-      `<button class="chip ${pl.id === p.id ? 'on' : ''}" data-action="pick-player" data-id="${pl.id}">${pl.number ? '#' + h(pl.number) + ' ' : ''}${h(pl.name)}</button>`).join('')}</div>` : ''}
+    ${mates.length > 1 ? `<div class="chips">${featured.map(pl =>
+      `<button class="chip ${pl.id === p.id ? 'on' : ''}" data-action="pick-player" data-id="${pl.id}">${pl.number ? '#' + h(pl.number) + ' ' : ''}${h((pl.name || '').split(' ')[0] || pl.name)}</button>`).join('')}
+      ${others.length ? `<select class="chip chip-select" id="other-player" aria-label="Track another player">
+        <option value="">Other player…</option>
+        ${others.map(pl => `<option value="${pl.id}">${pl.number ? '#' + h(pl.number) + ' ' : ''}${h(pl.name)}</option>`).join('')}
+      </select>` : ''}</div>` : ''}
 
     ${locked ? `<div class="lock-banner">
       <div><b>${h(tk.deviceName || 'Another parent')}</b> is tracking ${h(p.name || 'this player')} in this game. Their taps show up here automatically.</div>
@@ -275,6 +283,12 @@ function renderGame(id) {
     </label>
   `;
   $('#notes').addEventListener('input', e => { g.notes = e.target.value; store.save(); });
+  const op = $('#other-player');
+  if (op) op.addEventListener('change', e => {
+    if (!e.target.value) return;
+    store.setActivePlayer(e.target.value);
+    render();
+  });
 }
 
 async function requestWake() {
@@ -482,16 +496,24 @@ function renderSettings() {
   const team = store.activeTeam();
   const theme = resolveTheme(team);
   const c = theme.colors;
+  // Your player and players on other teams (siblings) first; the rest of this team's roster below.
+  const topPlayers = s.players.filter(p => p.id === s.activePlayerId || p.teamId !== team.id).sort(store.byNumber);
+  const rosterPlayers = s.players.filter(p => !topPlayers.includes(p)).sort(store.byNumber);
+  const playerRow = p => `<div class="li">
+        <button class="radio ${p.id === s.activePlayerId ? 'on' : ''}" data-action="pick-player" data-id="${p.id}" aria-label="Track this player"></button>
+        <div class="li-main"><b>${h(store.playerLabel(p))}</b><small>${h(store.teamName(store.teamOf(p)))}${p.position ? ' · ' + h(p.position) : ''}</small></div>
+        <button class="icon-btn" data-action="edit-player" data-id="${p.id}" aria-label="Edit">${ICONS.edit}</button>
+      </div>`;
   view.innerHTML = `
     <h2 class="h">Settings</h2>
 
     <h3 class="group-t">Players</h3>
     <div class="card list">
-      ${s.players.map(p => `<div class="li">
-        <button class="radio ${p.id === s.activePlayerId ? 'on' : ''}" data-action="pick-player" data-id="${p.id}" aria-label="Track this player"></button>
-        <div class="li-main"><b>${h(store.playerLabel(p))}</b><small>${h(store.teamName(store.teamOf(p)))}${p.position ? ' · ' + h(p.position) : ''}</small></div>
-        <button class="icon-btn" data-action="edit-player" data-id="${p.id}" aria-label="Edit">${ICONS.edit}</button>
-      </div>`).join('')}
+      ${topPlayers.map(playerRow).join('')}
+      ${rosterPlayers.length ? `<details class="roster">
+        <summary>${h(store.teamName(team))} roster · ${rosterPlayers.length} more player${rosterPlayers.length === 1 ? '' : 's'}</summary>
+        ${rosterPlayers.map(playerRow).join('')}
+      </details>` : ''}
       <button class="btn small" data-action="add-player">${ICONS.plus} Add player</button>
     </div>
 
@@ -544,7 +566,7 @@ function renderSettings() {
     </div>` : ''}
 
     <button class="btn danger block" data-action="reset">Erase all data</button>
-    <p class="muted small center">Lax Stats · v1.8</p>
+    <p class="muted small center">Lax Stats · v1.9</p>
   `;
 
   const dn = $('#device-name');
@@ -849,14 +871,14 @@ async function doJoin(code) {
 // After joining: which player is this phone tracking?
 function pickPlayerDialog(teamId) {
   const s = store.get();
-  const players = s.players.filter(p => p.teamId === teamId && p.name);
+  const players = s.players.filter(p => p.teamId === teamId && p.name).sort(store.byNumber);
   const team = s.teams.find(t => t.id === teamId);
   if (!players.length) { editPlayerDialog(null, { welcome: false, teamId }); return; }
   openDialog(`
     <h3>Which player are you tracking?</h3>
     <p class="muted small">Players already on ${h(store.teamName(team))}:</p>
     <div class="pick-list">${players.map((p, i) => `
-      <label class="pv"><input type="radio" name="pid" value="${p.id}" ${i === 0 ? 'checked' : ''}>
+      <label class="pv"><input type="radio" name="pid" value="${p.id}" ${players.length === 1 && i === 0 ? 'checked' : ''} required>
         <div><b>${h(store.playerLabel(p))}</b>${p.position ? `<small> · ${h(p.position)}</small>` : ''}</div></label>`).join('')}
       <label class="pv"><input type="radio" name="pid" value="__new"><div><b>Someone else</b><small> · add a player</small></div></label>
     </div>
@@ -883,7 +905,7 @@ function openSwitcher() {
   const dlg = $('#dialog');
   dlg.innerHTML = `<div class="sheet">
     <h3>Who are you tracking?</h3>
-    <div class="pick-list">${s.players.map(p => `
+    <div class="pick-list">${[...s.players].sort((a, b) => (b.id === s.activePlayerId) - (a.id === s.activePlayerId) || store.byNumber(a, b)).map(p => `
       <button class="pick ${p.id === s.activePlayerId ? 'on' : ''}" data-action="switch-to" data-id="${p.id}">
         <span><b>${h(store.playerLabel(p))}</b><small>${h(store.teamName(store.teamOf(p)))}${p.position ? ' · ' + h(p.position) : ''}</small></span>
         <span>${p.id === s.activePlayerId ? '✓' : '›'}</span>
@@ -953,7 +975,7 @@ document.addEventListener('click', async e => {
       render();
       break;
     }
-    case 'pick-player': store.update(st => (st.activePlayerId = el.dataset.id)); render(); break;
+    case 'pick-player': store.setActivePlayer(el.dataset.id); render(); break;
     case 'switch-player': openSwitcher(); break;
     case 'take-over': {
       const pl = store.activePlayer();
@@ -1016,7 +1038,7 @@ document.addEventListener('click', async e => {
     }
     case 'switch-to':
       $('#dialog').close();
-      store.update(st => (st.activePlayerId = el.dataset.id));
+      store.setActivePlayer(el.dataset.id);
       toast('Tracking ' + store.playerLabel(store.activePlayer()));
       if (location.hash.startsWith('#/game/')) location.hash = '#/games';
       render();

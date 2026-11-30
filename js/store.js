@@ -161,10 +161,24 @@ export const enabledStats = () =>
 export const activePlayer = () =>
   state.players.find(p => p.id === state.activePlayerId) || state.players[0];
 
+// Switch the tracked player, remembering the last few players used on this phone
+// (they stay as quick buttons on the game screen).
+export function setActivePlayer(id) {
+  update(s => {
+    const recent = (s.settings.recentPlayers || []).filter(x => x !== id && x !== s.activePlayerId);
+    s.settings.recentPlayers = [id, s.activePlayerId, ...recent].filter(Boolean).slice(0, 4);
+    s.activePlayerId = id;
+  });
+}
+
 export const teamOf = player =>
   state.teams.find(t => t.id === (player && player.teamId)) || state.teams[0];
 
 export const activeTeam = () => teamOf(activePlayer());
+
+// Sort by jersey number (players without a number go last), then name.
+const jersey = p => { const n = parseInt(p.number, 10); return isNaN(n) ? 999 : n; };
+export const byNumber = (a, b) => jersey(a) - jersey(b) || (a.name || '').localeCompare(b.name || '');
 
 export const playerLabel = p =>
   (p.name || 'Unnamed player') + (p.number ? ` #${p.number}` : '');
