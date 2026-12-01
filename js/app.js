@@ -21,6 +21,7 @@ let wakeLock = null;
 const ICONS = {
   games: '<svg viewBox="0 0 24 24"><path d="M7 3v3M17 3v3M3.5 9h17M5 5h14a1.5 1.5 0 0 1 1.5 1.5v12A1.5 1.5 0 0 1 19 20H5a1.5 1.5 0 0 1-1.5-1.5v-12A1.5 1.5 0 0 1 5 5Z"/></svg>',
   stats: '<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+  roster: '<svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>',
   import: '<svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>',
   settings: '<svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>',
@@ -93,7 +94,7 @@ function route() {
   const hash = location.hash.replace(/^#\/?/, '') || 'games';
   const [name, arg] = hash.split('/');
   document.querySelectorAll('.tabbar a').forEach(a =>
-    a.classList.toggle('active', a.dataset.tab === (name === 'game' ? 'games' : name)));
+    a.classList.toggle('active', a.dataset.tab === ({ game: 'games', player: 'roster' }[name] || name)));
   document.body.dataset.view = name;
   if (name === 'watch') { releaseWake(); watch.show(decodeURIComponent(arg || ''), view); return; }
   watch.hide();
@@ -105,7 +106,8 @@ function route() {
     setTimeout(() => openJoinDialog(decodeURIComponent(arg || '')), 0);
     return;
   }
-  ({ games: renderGames, game: () => renderGame(arg), stats: renderStats, import: renderImport, settings: renderSettings }[name] || renderGames)();
+  ({ games: renderGames, game: () => renderGame(arg), stats: renderStats, roster: renderRoster, player: () => renderPlayer(arg),
+     import: renderImport, settings: renderSettings }[name] || renderGames)();
 }
 function render() {
   const y = window.scrollY;
@@ -344,6 +346,116 @@ function renderStats() {
 }
 
 // ---------------------------------------------------------------------------
+// ROSTER + PLAYER CARDS
+let rosterSort = 'number';
+let cardTournament = '';
+const pctText = v => (v == null ? '—' : Math.round(v * 100) + '%');
+
+function renderRoster() {
+  const s = store.get();
+  const team = store.activeTeam();
+  const games = store.sortedGames(team.id);
+  const rows = s.players.filter(p => p.teamId === team.id).map(p => ({ p, t: store.totals(p.id, games) }));
+  const sorters = {
+    number: (a, b) => store.byNumber(a.p, b.p),
+    points: (a, b) => b.t.points - a.t.points || b.t.goals - a.t.goals || store.byNumber(a.p, b.p),
+    goals: (a, b) => b.t.goals - a.t.goals || b.t.points - a.t.points || store.byNumber(a.p, b.p),
+    fo: (a, b) => (b.t.foPct ?? -1) - (a.t.foPct ?? -1) || (b.t.fow + b.t.fol) - (a.t.fow + a.t.fol) || store.byNumber(a.p, b.p),
+  };
+  rows.sort(sorters[rosterSort] || sorters.number);
+
+  view.innerHTML = `
+    <div class="row-between">
+      <div><h2 class="h tight">Roster</h2><div class="muted small">${h(store.teamName(team))} · ${rows.length} player${rows.length === 1 ? '' : 's'}</div></div>
+      ${badgeHTML(team)}
+    </div>
+    <div class="seg seg4">
+      ${[['number', '#'], ['points', 'Points'], ['goals', 'Goals'], ['fo', 'FO %']].map(([k, l]) =>
+        `<button data-action="roster-sort" data-k="${k}" class="${rosterSort === k ? 'on' : ''}">${l}</button>`).join('')}
+    </div>
+    <div class="roster-list">
+      ${rows.map(({ p, t }) => `<a class="roster-row ${p.id === s.activePlayerId ? 'me' : ''}" href="#/player/${p.id}">
+        <span class="jersey">${h(p.number || '–')}</span>
+        <div class="rr-main"><b>${h(p.name || 'Unnamed player')}</b>
+          <small>${[p.position, t.gp ? `${t.gp} GP` : '', p.id === s.activePlayerId ? 'You\'re tracking' : ''].filter(Boolean).map(h).join(' · ')}</small></div>
+        <div class="rr-stats">${rosterSort === 'fo'
+          ? `<span><b>${pctText(t.foPct)}</b>FO</span><span><b>${t.fow}-${t.fol}</b>W-L</span>`
+          : `<span><b>${t.goals}</b>G</span><span><b>${t.assists}</b>A</span><span class="pts"><b>${t.points}</b>PTS</span>`}</div>
+        <span class="gc-chev">›</span>
+      </a>`).join('') || '<p class="muted">No players yet.</p>'}
+    </div>
+    <button class="btn block" data-action="add-player">${ICONS.plus} Add player</button>
+  `;
+}
+
+function renderPlayer(id) {
+  const s = store.get();
+  const p = s.players.find(x => x.id === id);
+  if (!p) { location.hash = '#/roster'; return; }
+  const team = store.teamOf(p);
+  const theme = resolveTheme(team);
+  const all = store.sortedGames(team.id);
+  const tournaments = [...new Set(all.map(g => g.tournament).filter(Boolean))];
+  if (cardTournament && !tournaments.includes(cardTournament)) cardTournament = '';
+  const games = cardTournament ? all.filter(g => g.tournament === cardTournament) : all;
+  const t = store.totals(p.id, games);
+  const stats = store.enabledStats();
+  const played = games.filter(g => store.gameHasStats(g.id, p.id));
+  const per = v => (t.gp ? (v / t.gp).toFixed(1) : '—');
+  const [first, ...rest] = (p.name || 'Unnamed player').split(' ');
+  const extra = stats.filter(x => !['goals', 'assists', 'fow', 'fol'].includes(x.key));
+
+  view.innerHTML = `
+    <div class="topbar">
+      <a href="#/roster" class="icon-btn" aria-label="Back to roster">${ICONS.back}</a>
+      <div class="tb-title"><div>Player card</div></div>
+      <button class="icon-btn" data-action="edit-player" data-id="${p.id}" aria-label="Edit player">${ICONS.edit}</button>
+    </div>
+
+    <div class="pcard">
+      <div class="pc-top">
+        <div class="pc-num" aria-hidden="true">${h(p.number || '')}</div>
+        ${badgeHTML(team, 'big')}
+        <div class="pc-id">
+          <div class="pc-name">${h(first)}${rest.length ? `<b>${h(rest.join(' '))}</b>` : ''}</div>
+          <div class="pc-meta">${[p.number ? '#' + p.number : '', p.position, store.teamName(team)].filter(Boolean).map(h).join(' · ')}</div>
+        </div>
+      </div>
+      <div class="pc-hero">
+        <div><b>${t.goals}</b><span>Goals</span><small>${per(t.goals)}/gm</small></div>
+        <div><b>${t.assists}</b><span>Assists</span><small>${per(t.assists)}/gm</small></div>
+        <div><b>${t.points}</b><span>Points</span><small>${per(t.points)}/gm</small></div>
+        <div><b>${pctText(t.foPct)}</b><span>Faceoffs</span><small>${t.fow}-${t.fol}</small></div>
+      </div>
+      <div class="pc-sub">
+        <div><b>${t.gp}</b><span>Games</span></div>
+        ${extra.map(x => `<div><b>${t[x.key]}</b><span>${h(x.label)}</span></div>`).join('')}
+      </div>
+    </div>
+
+    <div class="pc-actions">
+      ${p.id === s.activePlayerId
+        ? '<button class="btn block" disabled>✓ You\'re tracking this player</button>'
+        : `<button class="btn primary block" data-action="pick-player-card" data-id="${p.id}">Track this player</button>`}
+      ${tournaments.length > 1 ? `<select id="card-t" class="select block-select">
+        <option value="">All games</option>
+        ${tournaments.map(tn => `<option ${tn === cardTournament ? 'selected' : ''}>${h(tn)}</option>`).join('')}
+      </select>` : ''}
+    </div>
+
+    <h3 class="group-t">Game log${cardTournament ? ' · ' + h(cardTournament) : ''}</h3>
+    ${played.length ? `<div class="table-wrap"><table class="log">
+      <thead><tr><th>Date</th><th>Opponent</th><th>Res</th>${stats.map(x => `<th>${h(x.short)}</th>`).join('')}<th>Pts</th></tr></thead>
+      <tbody>${played.slice().reverse().map(g => {
+        const l = store.statLine(g.id, p.id); const r = result(g);
+        return `<tr><td>${h(fmtDate(g.date, { month: 'numeric', day: 'numeric' }))}</td><td class="opp">${h(g.opponent)}</td><td class="${r ? r.r : ''}">${r ? h(r.text) : ''}</td>${stats.map(x => `<td>${l[x.key] || 0}</td>`).join('')}<td><b>${(l.goals || 0) + (l.assists || 0)}</b></td></tr>`;
+      }).join('')}</tbody></table></div>` : `<p class="muted">No stats for ${h(first)} yet${cardTournament ? ' in this tournament' : ''}. Stats show up here as parents track games.</p>`}
+  `;
+  const sel = $('#card-t');
+  if (sel) sel.addEventListener('change', e => { cardTournament = e.target.value; render(); });
+}
+
+// ---------------------------------------------------------------------------
 // IMPORT
 function renderImport() {
   const s = store.get();
@@ -566,7 +678,7 @@ function renderSettings() {
     </div>` : ''}
 
     <button class="btn danger block" data-action="reset">Erase all data</button>
-    <p class="muted small center">Lax Stats · v1.11</p>
+    <p class="muted small center">Lax Stats · v1.12</p>
   `;
 
   const dn = $('#device-name');
@@ -740,7 +852,7 @@ function editGameDialog(game) {
     const fields = { opponent: data.opponent.trim(), date: data.date, time: time12, tournament: data.tournament.trim(), location: data.location.trim(), homeAway: data.homeAway, gameNo: data.gameNo.trim() };
     if (game) store.update(() => Object.assign(game, fields));
     else {
-      const ng = { id: store.uid(), notes: '', ourScore: '', oppScore: '', source: 'manual', ...fields };
+      const ng = { id: store.uid(), teamId: store.activeTeam().id, notes: '', ourScore: '', oppScore: '', source: 'manual', ...fields };
       store.update(s => s.games.push(ng));
       location.hash = '#/game/' + ng.id;
     }
@@ -976,6 +1088,13 @@ document.addEventListener('click', async e => {
       break;
     }
     case 'pick-player': store.setActivePlayer(el.dataset.id); render(); break;
+    case 'pick-player-card': {
+      store.setActivePlayer(el.dataset.id);
+      toast('Now tracking ' + store.playerLabel(store.activePlayer()));
+      render();
+      break;
+    }
+    case 'roster-sort': rosterSort = el.dataset.k; render(); break;
     case 'switch-player': openSwitcher(); break;
     case 'take-over': {
       const pl = store.activePlayer();
@@ -1105,7 +1224,7 @@ function flash(el) { if (!el) return; el.classList.remove('flash'); void el.offs
 // ---------------------------------------------------------------------------
 // boot
 document.querySelector('.tabbar').innerHTML = [
-  ['games', 'Games'], ['stats', 'Stats'], ['import', 'Import'], ['settings', 'Settings'],
+  ['games', 'Games'], ['stats', 'Stats'], ['roster', 'Roster'], ['import', 'Import'], ['settings', 'Settings'],
 ].map(([k, l]) => `<a href="#/${k}" data-tab="${k}">${ICONS[k]}<span>${l}</span></a>`).join('');
 
 render();

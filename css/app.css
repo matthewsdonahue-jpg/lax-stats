@@ -248,7 +248,7 @@ table.log { width: 100%; border-collapse: collapse; font-size: 14px; font-varian
 /* ---------- tab bar ---------- */
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-template-columns: repeat(5, 1fr);
   padding-bottom: var(--safe-bottom);
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
@@ -378,3 +378,43 @@ body.watch-mode .brand { pointer-events: none; }
 .tb-tourney img { width: 18px; height: 18px; }
 .w-tourney { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; }
 .w-tourney img { width: 26px; height: 26px; flex: none; }
+
+/* ---------- roster ---------- */
+.seg.seg4 { grid-template-columns: repeat(4, 1fr); margin: 10px 0 12px; }
+.roster-list { display: grid; gap: 8px; margin-bottom: 14px; }
+.roster-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); }
+.roster-row:active { background: var(--surface2); }
+.roster-row.me { border-color: var(--accent); }
+.jersey { width: 42px; height: 42px; flex: none; display: grid; place-items: center; border-radius: 12px; background: var(--primary); color: var(--accent); border: 1px solid var(--accent); font-weight: 900; font-size: 17px; font-variant-numeric: tabular-nums; }
+.rr-main { flex: 1; min-width: 0; display: grid; }
+.rr-main b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rr-main small { color: var(--muted); font-size: 12px; }
+.roster-row.me .rr-main small { color: var(--accent); }
+.rr-stats { display: flex; gap: 10px; text-align: center; font-variant-numeric: tabular-nums; }
+.rr-stats span { display: grid; font-size: 10px; color: var(--muted); letter-spacing: .04em; min-width: 26px; }
+.rr-stats b { font-size: 17px; color: var(--text); }
+.rr-stats .pts b { color: var(--accent); }
+
+/* ---------- player card ---------- */
+.pcard { position: relative; overflow: hidden; border-radius: 22px; border: 2px solid var(--accent);
+  background: linear-gradient(160deg, var(--primary) 0%, var(--primary) 45%, color-mix(in srgb, var(--accent) 22%, var(--surface)) 100%);
+  color: var(--on-primary); box-shadow: 0 10px 30px rgba(0,0,0,.35); margin-bottom: 12px; }
+.pc-top { position: relative; display: flex; align-items: center; gap: 14px; padding: 18px 16px 14px; min-height: 110px; }
+.pc-num { position: absolute; right: 10px; top: -14px; font-size: 120px; font-weight: 900; line-height: 1; color: var(--accent); opacity: .16; font-variant-numeric: tabular-nums; pointer-events: none; }
+.pc-id { position: relative; min-width: 0; }
+.pc-name { font-size: 22px; line-height: 1.1; display: grid; }
+.pc-name b { font-size: 30px; font-weight: 900; text-transform: uppercase; letter-spacing: .01em; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc-meta { margin-top: 6px; font-size: 13px; opacity: .85; }
+.pc-hero { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+.pc-hero > div { display: grid; text-align: center; padding: 12px 4px; }
+.pc-hero > div + div { border-left: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); }
+.pc-hero b { font-size: 28px; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pc-hero span { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; opacity: .85; }
+.pc-hero small { font-size: 11px; opacity: .65; }
+.pc-sub { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 12px 10px 16px; text-align: center; background: rgba(0,0,0,.25); }
+.pc-sub > div { display: grid; }
+.pc-sub b { font-size: 20px; font-variant-numeric: tabular-nums; }
+.pc-sub span { font-size: 11px; opacity: .8; }
+.pc-actions { display: grid; gap: 10px; margin-bottom: 4px; }
+.block-select { width: 100%; max-width: none; }
+.tabbar a span { font-size: 10px; }
