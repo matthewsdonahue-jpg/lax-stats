@@ -263,15 +263,7 @@ function renderGame(id) {
       <button class="btn small" data-action="take-over">Take over</button>
     </div>` : ''}
     <div class="counters ${locked ? 'locked' : ''}">
-      ${stats.map(st => `
-        <div class="counter" data-key="${st.key}">
-          <div class="c-label">${h(st.label)}</div>
-          <div class="c-num">${line[st.key] || 0}</div>
-          <div class="c-btns">
-            <button class="c-minus" data-action="bump" data-k="${st.key}" data-d="-1" aria-label="Remove ${h(st.label)}" ${locked ? 'disabled' : ''}>−</button>
-            <button class="c-plus" data-action="bump" data-k="${st.key}" data-d="1" aria-label="Add ${h(st.label)}" ${locked ? 'disabled' : ''}>+</button>
-          </div>
-        </div>`).join('')}
+      ${counterCells(stats, line, locked)}
     </div>
 
     <div class="summary-row">
@@ -343,6 +335,34 @@ function renderStats() {
       }).join('')}</tbody></table></div>` : '<p class="muted">No stats recorded yet. Open a game and tap the + buttons.</p>'}
   `;
   $('#t-filter').addEventListener('change', e => { statsTournament = e.target.value; render(); });
+}
+
+// Stat buttons for the game screen. Faceoff wins and losses share one full-width
+// card with big Won / Lost buttons side by side.
+function counterCells(stats, line, locked) {
+  const dis = locked ? 'disabled' : '';
+  const cell = (st, label = st.label, extra = '') => `
+        <div class="counter ${extra}" data-key="${st.key}">
+          <div class="c-label">${h(label)}</div>
+          <div class="c-num">${line[st.key] || 0}</div>
+          <div class="c-btns">
+            <button class="c-minus" data-action="bump" data-k="${st.key}" data-d="-1" aria-label="Remove ${h(st.label)}" ${dis}>−</button>
+            <button class="c-plus" data-action="bump" data-k="${st.key}" data-d="1" aria-label="Add ${h(st.label)}" ${dis}>+</button>
+          </div>
+        </div>`;
+  const fow = stats.find(x => x.key === 'fow'), fol = stats.find(x => x.key === 'fol');
+  return stats.map(st => {
+    if (!(fow && fol)) return cell(st);
+    if (st.key === 'fol') return '';
+    if (st.key !== 'fow') return cell(st);
+    const w = line.fow || 0, l = line.fol || 0;
+    return `
+        <div class="fo-card">
+          <div class="fo-head"><span class="c-label">Faceoffs</span>
+            <span class="fo-rec"><b>${w}–${l}</b>${w + l ? ` · ${Math.round(w / (w + l) * 100)}%` : ''}</span></div>
+          <div class="fo-grid">${cell(fow, 'Won', 'fo-side won')}${cell(fol, 'Lost', 'fo-side lost')}</div>
+        </div>`;
+  }).join('');
 }
 
 // ---------------------------------------------------------------------------
@@ -678,7 +698,7 @@ function renderSettings() {
     </div>` : ''}
 
     <button class="btn danger block" data-action="reset">Erase all data</button>
-    <p class="muted small center">Lax Stats · v1.12</p>
+    <p class="muted small center">Lax Stats · v1.13</p>
   `;
 
   const dn = $('#device-name');
@@ -1061,7 +1081,7 @@ document.addEventListener('click', async e => {
       const scoreDelta = k === 'goals' && applied ? store.bumpScore(gameId, store.US, applied) : 0;
       undoStack.push({ type: 'stat', gameId, pid, k, d: applied, scoreDelta });
       if (navigator.vibrate) navigator.vibrate(15);
-      flash(el.closest('.counter'));
+      flash(el.closest('.fo-card') || el.closest('.counter'));
       render();
       if (scoreDelta) {
         const sc = store.score(s.games.find(x => x.id === gameId));

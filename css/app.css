@@ -418,3 +418,26 @@ body.watch-mode .brand { pointer-events: none; }
 .pc-actions { display: grid; gap: 10px; margin-bottom: 4px; }
 .block-select { width: 100%; max-width: none; }
 .tabbar a span { font-size: 10px; }
+
+/* ---------- game screen: full screen, compact, faceoff card ---------- */
+body[data-view="game"] .tabbar { display: none; }
+body[data-view="game"] .view { padding-bottom: calc(var(--safe-bottom) + 28px); }
+body[data-view="game"] .topbar { margin-bottom: 6px; }
+body[data-view="game"] .scoreboard { padding: 8px 8px 10px; margin-bottom: 10px; }
+body[data-view="game"] .sb-num { font-size: 34px; }
+body[data-view="game"] .periods { margin-top: 6px; }
+body[data-view="game"] .period { min-height: 36px; }
+body[data-view="game"] .sb-status { margin-top: 8px; padding-top: 8px; }
+body[data-view="game"] .chips { padding-bottom: 8px; }
+.counter { padding: 10px 12px; gap: 4px; }
+.c-num { font-size: 36px; }
+.c-btns button { height: 50px; }
+.fo-card { grid-column: 1 / -1; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius); padding: 10px 12px 12px; }
+.fo-card.flash { animation: flash .35s ease-out; }
+.fo-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.fo-rec { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fo-rec b { color: var(--text); font-size: 18px; }
+.fo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fo-side { background: var(--surface2); border-color: transparent; padding: 8px 10px; }
+.fo-side .c-label { font-size: 12px; }
+.fo-side.lost .c-plus { background: var(--text); color: var(--bg); }
